@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lidar FPGA screenshots</title>
+<meta name="claude:search" content="A gallery of full-size screenshots from a lidar point-cloud FPGA project: the source data, the SDK check, simulation waveforms, coverage, Vivado DRC, DSP report, floorplans, pblocks, timing paths and a register-slice fix for a high fan-out net. Click a picture to see it at full size and zoom in. A companion to the project slide deck.">
+<style>
+/* VOICE: plain lab notebook, the pictures are the content
+   IDEA: a light table of prints, one opens at full size
+   PICTURE: the screenshots themselves
+   COLOUR and TYPE: ice ground, ink text, teal accent from the deck; Space Grotesk + Inter
+   LAYOUT: one column of numbered figures, each with its own #anchor; a full-screen viewer */
+:root{color-scheme:light dark;--bg:light-dark(#eef6f8,#06222e);--ink:light-dark(#06222e,#e4f1f5);--mut:light-dark(#4a6470,#9bb8c2);--card:light-dark(#fff,#0c3140);--ac:#2FB4A4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:'Space Grotesk',Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+header{padding:clamp(28px,4vw,56px) max(5vw,16px) 12px;max-width:1240px;margin:auto}
+h1{font-size:clamp(30px,4vw,46px)}header p{color:var(--mut);max-width:70ch}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:8px max(5vw,16px) 0;max-width:1240px;margin:auto}
+nav a{color:var(--ink);text-decoration:none;border:1px solid var(--mut);border-radius:20px;padding:6px 12px;font-size:14px}
+nav a:hover,nav a:focus-visible{border-color:var(--ac);color:var(--ac)}
+main{max-width:1240px;margin:auto;padding:16px max(5vw,16px) 64px;display:grid;gap:40px}
+figure{margin:0;background:var(--card);border-radius:14px;padding:16px;scroll-margin-top:16px}
+figure:target{box-shadow:0 0 0 3px var(--ac)}
+h2{font-size:22px;margin-bottom:6px}figcaption p{margin:0 0 12px;color:var(--mut)}
+button.im{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:8px;overflow:hidden}
+button.im:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
+button.im img{display:block;width:100%;height:auto}
+.row{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:14px}.row a{color:var(--ac)}
+#v{position:fixed;inset:0;background:#000e;display:none;overflow:auto;z-index:9}
+#v.on{display:block}#v img{display:block;margin:auto;max-width:100%;cursor:zoom-in}
+#v.big img{max-width:none;cursor:zoom-out}
+#v .bar{position:sticky;top:0;display:flex;justify-content:space-between;gap:12px;padding:10px 14px;background:#000c;color:#fff;font-size:15px}
+#v .bar button{background:#fff2;color:#fff;border:0;border-radius:8px;min-height:44px;padding:0 16px;font-size:16px;cursor:pointer}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap">
+</head><body>
+<header><h1>Lidar FPGA project: the screenshots, full size</h1>
+<p>An FPGA pipeline for real Ouster OS1-128 lidar packets, targeting the AMD Kria KR260: packet parser with CRC-64, fixed-point XYZ engine (0.05 mm against the Ouster SDK), AXI DMA to the ARM. Verified with cocotb, SVA and UVM (74/74 tests, all 372 coverage bins hit). The full system meets timing at 100 MHz; the lidar block alone (out of context) was then optimized to meet 250 MHz, and meets 300 MHz in trial runs. The board run is the next step.</p><p>Every screenshot is at its real resolution. Click a picture to open it on a dark screen. Click again to see it at 100 % and scroll around. Press Esc to close.</p></header>
+<nav id="nav"></nav>
+<main id="m"></main>
+<div id="v" role="dialog" aria-modal="true" aria-label="Full-size screenshot"><div class="bar"><span id="vt"></span><span><button id="vz">100 %</button> <button id="vc">Close</button></span></div><img id="vi" alt=""></div>
+<script>{
+const F=[
+["data","The data: Ouster Studio download page","The Urban Drive recording (OS1-128) and its download panel: JSON metadata + PCAP packets."],
+["sdk","C model against the Ouster SDK","10 frames, 1,379,722 points: 0 field mismatches, XYZ worst error 0.0495 mm."],
+["wave","QuestaSim waveform: one good packet","Parser states, the held last point, and the output records."],
+["coverage","HTML coverage report","Five covergroups, all at 100 %."],
+["uvm","UVM regression summary","All UVM tests pass."],
+["drc","Vivado DRC: DPOP warning","DSP mx51: output not pipelined (PREG = 0)."],
+["dspreport","Synthesis log: DSP Final Report","16 DSP rows; MREG is 0 in every row in build 01."],
+["floorplan","Coloured blocks in the Device view","Netlist icons and cells coloured per block; the red parser spreads upward."],
+["pblocks","Pblocks drawn in the floorplan","The parser pblock selected (white box) over the coloured cells."],
+["best250","Best 250 MHz run","One pblock per block with ExtraTimingOpt; cells inside the pblock outlines."],
+["fanout","Found the next limit: m_axis_tready fan-out","Before the fix: the DMA ready signal reached 1,106 clock-enable pins in one clock, 82.7 % wire delay. Fixed with a register slice (next screenshots)."],
+["slice_fanout","Register slice: ready fan-out 1,106 to 7","After the fix: m_axis_tready (green) now drives 7 pins, all in the slice. Orange and magenta: the slice's main and skid registers."],
+["slice_schematic","Register slice in the netlist","axis_skid inside lidar_core: the ready from the DMA stops here; the rest of the pipeline sees a ready that comes from a flip-flop."],
+["slice_tready","Ready path after the fix: +1.350 ns","The m_axis_tready paths now have 1 logic level and +1.350 ns slack at 250 MHz (before: 5 levels, +0.510 ns)."],
+["slice_hfn","High fan-out nets after the fix","The 1,014-load XYZ stall enable now starts at a flip-flop, so Vivado moved it onto a global buffer (BUFGCE)."],
+["slice_worst","The limit moved: AXI-Lite write path","The worst paths now run from s_axi_wvalid to the configuration registers (70 % wire delay): the next fix."],
+["slice_summary","Best 250 MHz run with the slice","WNS +0.641 ns, hold +0.043 ns, 0 failing endpoints: all timing constraints met."],
+["table","All implementations table (before the slice)","56 out-of-context runs at 200 and 250 MHz with their slack, side by side."]];
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('nav').innerHTML=F.map(([k,t])=>`<a href="#${k}">${esc(t.split(':')[0])}</a>`).join('');
+document.getElementById('m').innerHTML=F.map(([k,t,d],i)=>`<figure id="${k}"><figcaption><h2>${i+1}. ${esc(t)}</h2><p>${esc(d)}</p></figcaption><button class="im" data-k="${k}" aria-label="Open ${esc(t)} full size"><img src="img/${k}.png" alt="${esc(t)}: ${esc(d)}" loading="lazy"></button><div class="row"><a href="img/${k}.png" target="_blank" rel="noopener">Open the image file</a></div></figure>`).join('');
+const v=document.getElementById('v'),vi=document.getElementById('vi'),vt=document.getElementById('vt'),vz=document.getElementById('vz');
+let last=null;
+const open=k=>{const f=F.find(x=>x[0]===k);if(!f)return;vi.src=`img/${k}.png`;vi.alt=f[1];vt.textContent=f[1];v.className='on';vz.textContent='100 %';document.body.style.overflow='hidden';vz.focus()};
+const close=()=>{v.className='';document.body.style.overflow='';if(last)last.focus()};
+const zoom=()=>{const b=v.classList.toggle('big');vz.textContent=b?'Fit':'100 %'};
+document.getElementById('m').addEventListener('click',e=>{const b=e.target.closest('button.im');if(b){last=b;open(b.dataset.k)}});
+vi.addEventListener('click',zoom);vz.addEventListener('click',zoom);
+document.getElementById('vc').addEventListener('click',close);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&v.classList.contains('on'))close()});
+const go=()=>{const k=location.hash.slice(1);if(F.some(x=>x[0]===k)){document.getElementById(k).scrollIntoView();}};
+addEventListener('hashchange',go);go();
+}</script></body></html>

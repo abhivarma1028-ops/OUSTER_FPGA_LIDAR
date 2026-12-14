@@ -1,0 +1,93 @@
+** Note: (vlog-2286) lidar_uvm_pkg.sv(12): Using implicit +incdir+~/QuestaSim 2021.2.1/questasim/uvm-1.1d/../verilog_src/uvm-1.1d/src from import uvm_pkg
+real_data_test     urban   seed 1                                           TEST PASSED
+backpressure_test  urban   seed 1                                           TEST PASSED
+error_test         urban   seed 1                                           TEST PASSED
+real_data_test     crc     seed 1                                           TEST PASSED
+backpressure_test  crc     seed 1                                           TEST PASSED
+error_test         crc     seed 1                                           TEST PASSED
+error_test         crc     seed 2                                           TEST PASSED
+real_data_test     single  seed 1                                           TEST PASSED
+error_test         single  seed 1                                           TEST PASSED
+random_test        crc     seed 1                                           TEST PASSED
+random_test        crc     seed 2                                           TEST PASSED
+random_test        crc     seed 3                                           TEST PASSED
+random_test        single  seed 1                                           TEST PASSED
+random_test        single  seed 2                                           TEST PASSED
+random_test        urban   seed 1                                           TEST PASSED
+random_test        urban   seed 2                                           TEST PASSED
+random_2048_test   urban   seed 1                                           TEST PASSED
+random_2048_test   crc     seed 1                                           TEST PASSED
+random_512_test    single  seed 1                                           TEST PASSED
+random_512_test    urban   seed 1                                           TEST PASSED
+corner_test        urban   seed 1                                           TEST PASSED
+corner_test        crc     seed 1                                           TEST PASSED
+corner_test        single  seed 1                                           TEST PASSED
+reset_test         crc     seed 1                                           TEST PASSED
+reset_test         crc     seed 2                                           TEST PASSED
+reset_test         urban   seed 1                                           TEST PASSED
+reset_test         single  seed 1                                           TEST PASSED
+burst_test         crc     seed 1                                           TEST PASSED
+burst_test         urban   seed 1                                           TEST PASSED
+burst_test         single  seed 1                                           TEST PASSED
+stress_test        crc     seed 1                                           TEST PASSED
+stress_test        single  seed 1                                           TEST PASSED
+stress_test        urban   seed 1                                           TEST PASSED
+slow_sink_test     crc     seed 1                                           TEST PASSED
+slow_sink_test     urban   seed 1                                           TEST PASSED
+all_bad_test       crc     seed 1                                           TEST PASSED
+all_bad_test       single  seed 1                                           TEST PASSED
+all_bad_test       urban   seed 1                                           TEST PASSED
+transition_test    crc     seed 1                                           TEST PASSED
+transition_test    single  seed 1                                           TEST PASSED
+transition_test    urban   seed 1                                           TEST PASSED
+random_test        crc     seed 4  +PPC=1 +CPP=1                            TEST PASSED
+random_test        urban   seed 4  +PPC=1 +CPP=1                            TEST PASSED
+random_test        single  seed 4  +PPC=1 +CPP=3                            TEST PASSED
+random_test        urban   seed 5  +PPC=32 +CPP=8                           TEST PASSED
+random_test        single  seed 5  +PPC=64 +CPP=40                          TEST PASSED
+random_test        urban   seed 6  +PPC=256 +CPP=2 +NPKT=10                 TEST PASSED
+random_test        crc     seed 6  +PPC=256 +CPP=63 +NPKT=10                TEST PASSED
+random_test        single  seed 6  +PPC=200 +CPP=1                          TEST PASSED
+random_test        crc     seed 7  +PPC=128 +CPP=16 +READY=10 +GAP=60 +NPKT=8 TEST PASSED
+random_test        urban   seed 7  +PPC=16 +CPP=4 +READY=100 +GAP=45 +NPKT=40 TEST PASSED
+random_test        crc     seed 8  +READY=100 +GAP=20                       TEST PASSED
+random_test        crc     seed 9  +READY=40 +GAP=0                         TEST PASSED
+random_test        crc     seed 10 +READY=8 +GAP=20 +NPKT=8                 TEST PASSED
+loss_test          crc     seed 1  +PPC=4 +CPP=16                           TEST PASSED
+loss_test          crc     seed 2  +PPC=4 +CPP=16                           TEST PASSED
+loss_test          urban   seed 1  +PPC=2 +CPP=16                           TEST PASSED
+loss_test          single  seed 1  +PPC=2 +CPP=16 +COLSHIFT=2               TEST PASSED
+loss_test          urban   seed 2  +PPC=2 +CPP=32 +COLSHIFT=0 +NPKT=900     TEST PASSED
+loss_test          single  seed 2  +PPC=3 +CPP=8 +COLSHIFT=0 +NPKT=2500     TEST PASSED
+loss_test          crc     seed 3  +PPC=128 +CPP=16 +NPKT=150               TEST PASSED
+clean_stream_test  crc     seed 1  +PPC=4 +CPP=16                           TEST PASSED
+clean_stream_test  urban   seed 1  +PPC=4 +CPP=16                           TEST PASSED
+fault_test         urban   seed 1                                           TEST PASSED
+fault_test         crc     seed 1  +NFAULT=2                                TEST PASSED
+fault_test         single  seed 1  +NFAULT=5                                TEST PASSED
+fault_test         urban   seed 2  +NFAULT=3                                TEST PASSED
+fault_test         crc     seed 2  +NFAULT=1                                TEST PASSED
+fault_test         single  seed 2  +NFAULT=2                                TEST PASSED
+watchdog_test      crc     seed 1                                           TEST PASSED
+watchdog_test      urban   seed 1  +PPC=8 +CPP=4                            TEST PASSED
+watchdog_test      single  seed 1  +PPC=8 +CPP=4                            TEST PASSED
+random_test        crc     seed 11 +READY=80 +GAP=0                         TEST PASSED
+random_test        crc     seed 12 +READY=85 +GAP=50                        TEST PASSED
+---- results ----
+runs passed : 74 of 74
+UVM errors  : 0
+SVA failures: 0
+compared    : 7907 packets, 3719540 beats
+uncovered functional bins: 10
+Coverage Report Totals BY INSTANCES: Number of Instances 14
+    Assertions                      13        13         0         1   100.00%
+    Branches                       127       126         1         1    99.21%
+    Conditions                      30        30         0         1   100.00%
+            Covergroup Bins        372       372         0         1   100.00%
+    Directives                       6         6         0         1   100.00%
+    Expressions                     55        55         0         1   100.00%
+    FSM States                       6         6         0         1   100.00%
+    FSM Transitions                 15        14         1         1    93.33%
+    Statements                     281       280         1         1    99.64%
+Total coverage (filtered view): 99.13%
+coverage report: ~/lidar-fpga/uvm/cov/html/index.html

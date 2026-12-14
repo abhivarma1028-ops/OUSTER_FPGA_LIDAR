@@ -1,0 +1,34 @@
+# Simulation builds (make rebuilds them)
+sim*/sim_build*/
+sim*/results.xml
+__pycache__/
+*.pyc
+work/
+transcript
+*.wlf
+uvm/cov/
+uvm/log/
+uvm/regress*.out
+!uvm/regress_last.out
+# C model and app binaries
+golden/*.so
+sw/*.o
+sw/lidar_app
+sw/lidar_app_mock
+sw/lidar_app_arm64
+sw/lidar_hw_only
+sw/*.bin
+# Vivado output
+.Xil/
+*.jou
+*.str
+*.log
+*.dcp
+*.bit
+*.bit.bin
+*.dtbo
+vivado/results/
+FPGA_LIDAR/
+# Large sensor recordings (see data/README.md)
+data/urban_drive/
+data/workshop/

@@ -1,0 +1,10 @@
+config,cpu_mhz,cores,off,max_hw_pkt_s,max_wall_pkt_s,max_result,rt_wall_pkt_s,rt_result,rec_mismatch,idle_w,rt_w,pkt_per_j,pass
+baseline,1333,4,none,5414.9,1671.0,PASS,640.6,PASS,0,3.427,4.056,158,yes
+cpu1333_c4,1333,4,none,5417.1,1671.0,PASS,640.6,PASS,0,3.481,4.069,157,yes
+cpu666_c4,666,4,none,3966.6,666.0,PASS,639.1,PASS,0,3.318,3.762,170,yes
+cpu444_c4,444,4,none,3386.8,505.9,PASS,504.3,PASS,0,3.294,3.674,174,no
+cpu333_c4,333,4,none,2963.1,405.6,PASS,403.0,PASS,0,3.281,3.566,179,no
+cpu666_c1,444,1,none,3043.2,527.6,PASS,420.4,PASS,0,3.270,3.378,189,no
+off_DP,444,4,DP,3946.8,665.3,PASS,638.6,PASS,0,3.322,3.763,170,yes
+off_GPU,444,4,DP+GPU,3951.4,665.3,PASS,638.4,PASS,0,3.320,3.748,171,yes
+off_USB1,444,4,DP+GPU+USB1,3916.4,663.9,PASS,637.9,PASS,0,3.345,3.764,170,yes

@@ -1,0 +1,56 @@
+keep USB0: the root file system is on it
+kernel 6.8.0-1015-xilinx, 4 CPUs
+CPU clocks (kHz): 333333 444444 666666 1333333 
+governor: userspace  available: conservative ondemand userspace powersave performance schedutil 
+power sensor: ina260_u14 (/sys/class/hwmon/hwmon2)  now 3530 mW
+root fs: /dev/sda2 -> /sys/devices/platform/axi/ff9d0000.usb/fe200000.usb/xhci-hcd.1.auto/usb1/1-1/1-1.1/1-1.1:1.0/host0/target0:0:0/0:0:0:0/block/sda/sda2
+network devices:
+  /sys/devices/platform/axi/ff0c0000.ethernet
+  /sys/devices/platform/axi/ff0b0000.ethernet
+devices that can be switched off:
+  DP /sys/devices/platform/axi/fd4a0000.display (driver zynqmp-display)
+  GPU /sys/devices/platform/axi/fd4b0000.gpu (driver mali-utgard)
+  USB1 /sys/devices/platform/axi/ff9e0000.usb/fe300000.usb (driver dwc3)
+lidar: app ./lidar_app_arm64 OK, pack lidar_pack.bin OK
+
+== step 1: baseline (governor userspace, all cores, all devices on)
+>> baseline     CPU 1333 MHz, 4 cores, off: none         | max 1671.0 pkt/s | real time  640.6 pkt/s | idle 3.427 W, real time 4.056 W | 158 pkt/J | mismatches 0 | PASS
+
+== step 2: CPU clock sweep, 4 cores
+   [CPU clock -> 1333 MHz]
+   [now 1333 MHz, cores 0-3]
+>> cpu1333_c4   CPU 1333 MHz, 4 cores, off: none         | max 1671.0 pkt/s | real time  640.6 pkt/s | idle 3.481 W, real time 4.069 W | 157 pkt/J | mismatches 0 | PASS
+   [CPU clock -> 666 MHz]
+   [now 666 MHz, cores 0-3]
+>> cpu666_c4    CPU  666 MHz, 4 cores, off: none         | max  666.0 pkt/s | real time  639.1 pkt/s | idle 3.318 W, real time 3.762 W | 170 pkt/J | mismatches 0 | PASS
+   [CPU clock -> 444 MHz]
+   [now 444 MHz, cores 0-3]
+>> cpu444_c4    CPU  444 MHz, 4 cores, off: none         | max  505.9 pkt/s | real time  504.3 pkt/s | idle 3.294 W, real time 3.674 W | 174 pkt/J | mismatches 0 | FAIL
+   [CPU clock -> 333 MHz]
+   [now 333 MHz, cores 0-3]
+>> cpu333_c4    CPU  333 MHz, 4 cores, off: none         | max  405.6 pkt/s | real time  403.0 pkt/s | idle 3.281 W, real time 3.566 W | 179 pkt/J | mismatches 0 | FAIL
+
+== step 3: lowest passing clock 666 MHz, 1 core
+   [CPU clock -> 666 MHz]
+   [cpu1 online -> 0]
+   [cpu2 online -> 0]
+   [cpu3 online -> 0]
+   [now 444 MHz, cores 0]
+>> cpu666_c1    CPU  444 MHz, 1 cores, off: none         | max  527.6 pkt/s | real time  420.4 pkt/s | idle 3.270 W, real time 3.378 W | 189 pkt/J | mismatches 0 | FAIL
+   [CPU clock -> 666 MHz]
+   [cpu1 online -> 1]
+   [cpu2 online -> 1]
+   [cpu3 online -> 1]
+   [now 444 MHz, cores 0-3]
+1 core fails: keep 4
+
+== step 4: switch off unused PS blocks, one by one (kept off when it passes)
+   [switch off DP]
+>> off_DP       CPU  444 MHz, 4 cores, off: DP           | max  665.3 pkt/s | real time  638.6 pkt/s | idle 3.322 W, real time 3.763 W | 170 pkt/J | mismatches 0 | PASS
+   [switch off GPU]
+>> off_GPU      CPU  444 MHz, 4 cores, off: DP+GPU       | max  665.3 pkt/s | real time  638.4 pkt/s | idle 3.320 W, real time 3.748 W | 171 pkt/J | mismatches 0 | PASS
+skip USB0 (not present or needed)
+   [switch off USB1]
+>> off_USB1     CPU  444 MHz, 4 cores, off: DP+GPU+USB1  | max  663.9 pkt/s | real time  637.9 pkt/s | idle 3.345 W, real time 3.764 W | 170 pkt/J | mismatches 0 | PASS
+   [restoring: cores, clocks, devices]
+  DP back on

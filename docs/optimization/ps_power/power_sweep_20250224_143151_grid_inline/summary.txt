@@ -1,0 +1,24 @@
+power sensor: ina260_u14 (/sys/class/hwmon/hwmon2); mode grid; app options none; pack lidar_pack.bin
+config         CPU_MHz cores off            max_hw/s max_wall/s  target rt_wall/s  idle_W    rt_W  pkt/J  pass governor    
+baseline          1333     4 none             5425.7     1495.3     640     640.5   3.506   4.115    156   yes userspace   
+cpu1333_c4        1333     4 none             5401.0     1495.3     640     640.6   3.562   4.151    154   yes userspace   
+cpu1333_c3        1333     3 none             5232.8     1467.9     640     640.6   3.538   4.168    154   yes userspace   
+cpu1333_c2        1333     2 none             5397.1     1495.3     640     637.8   3.518   4.031    158   yes userspace   
+cpu1333_c1        1333     1 none             2971.2      904.0     640     562.4   3.449   3.934    143    no userspace   
+cpu444_c4          444     4 none             3910.9      579.7     640     579.4   3.401   3.782    153    no userspace   
+cpu444_c3          444     3 none             3944.0      578.7     640     575.6   3.364   3.723    155    no userspace   
+cpu444_c2          444     2 none             3840.1      574.0     640     529.1   3.341   3.643    145    no userspace   
+cpu333_c1          333     1 none             2903.8      417.2     640     321.0   3.270   3.383     95    no userspace   
+cpu666_c4          666     4 none             4654.6      842.1     640     640.0   3.435   3.950    162    no userspace   
+cpu666_c3          666     3 none             4711.8      846.6     640     639.9   3.426   3.900    164   yes userspace   
+cpu666_c2          666     2 none             4460.7      817.4     640     618.0   3.410   3.816    162    no userspace   
+cpu666_c1          666     1 none             2466.1      425.5     640     383.4   3.340   3.468    111    no userspace   
+cpu333_c4          333     4 none             3401.3      441.1     640     438.6   3.326   3.671    119    no userspace   
+cpu333_c3          333     3 none             3383.3      440.2     640     437.3   3.327   3.610    121    no userspace   
+cpu333_c2          333     2 none                  0          0     640     411.2   3.296   3.508    117    no userspace   
+cpu266_c1          222     1 none             2391.3      319.4     640     223.2   3.243   3.319     67    no userspace   
+cpu333_c4          333     4 none             3389.0      440.2     640     439.3   3.320   3.675    120    no userspace   
+cpu333_c3          333     3 none             3392.0      439.9     640     435.7   3.319   3.650    119    no userspace   
+cpu333_c2          333     2 none             3202.5      427.8     640     382.5   3.302   3.492    110    no userspace   
+cpu306_c1          245     1 none             2331.0      308.7     640     223.5   3.241   3.331     67    no userspace   
+C-model check: sum of record mismatches over all runs = 0

@@ -1,0 +1,1 @@
+wrote docs/board_view/cloud.bin 123345 points, frame 2214 worst 0.049 mm

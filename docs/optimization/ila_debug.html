@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ILA debug: lidar core</title>
+<style>
+:root{--bg:#ffffff;--ink:#000704;--mut:#616173;--line:#d0d0da;--card:#fff;--hot:#d74323;--hotb:#fbe5df;--cool:#3f7a16;--coolb:#e7f3dc;--blu:#4b2ef8;--blub:#ecebfe;--code:#efeff6;--amb:#a35a00;--ambb:#fff0dc}
+@media(prefers-color-scheme:dark){:root{--bg:#000704;--ink:#ffffff;--mut:#a0a0b0;--line:#2b2b33;--card:#171717;--hot:#ff7a5c;--hotb:#3a1a12;--cool:#8fd35a;--coolb:#18260f;--blu:#8c9bff;--blub:#1c1d3d;--code:#171717;--amb:#ffab2d;--ambb:#2e2210}}
+a{color:var(--blu)}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:27px;margin:0 0 6px}h2{font-size:21px;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 8px}p,li{max-width:72ch}.mut{color:var(--mut)}
+code,pre{font:13.5px/1.45 ui-monospace,Menlo,monospace}code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;border:1px solid var(--line)}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px;margin:10px 0}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.note{border-left:4px solid var(--amb);background:var(--ambb);padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0}
+.ok{border-left-color:var(--cool);background:var(--coolb)}
+svg{width:100%;height:auto;display:block;margin:10px 0}
+svg text{font:13px system-ui,sans-serif;fill:var(--ink)}svg .s{font-size:11px;fill:var(--mut)}svg .b{font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.cols{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}.card h4{margin:0 0 6px;font-size:15px}
+.flow{animation:flow 2.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-28}}
+.blink{animation:blink 1.6s ease-in-out infinite}@keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.flow,.blink,.mv{animation:none}}
+.step{display:none}.step.on{display:block}
+.btns button{font:14px system-ui;padding:6px 12px;margin:0 6px 6px 0;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btns button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+svg.wave{width:100%;height:auto;display:block;margin:12px 0 4px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
+svg.wave text{font:12px system-ui,sans-serif;fill:var(--ink)}svg.wave .s{font-size:10px;fill:var(--mut)}svg.wave .b{font-weight:600;font-size:13px}
+svg.wave .lab{font:12px ui-monospace,Menlo,monospace}svg.wave .sig{fill:none;stroke:var(--cool);stroke-width:2}
+svg.wave .bus{fill:var(--blub);stroke:var(--blu);stroke-width:1.2}svg.wave .bt{font:11px ui-monospace,Menlo,monospace}
+svg.wave .grid{stroke:var(--line);stroke-width:1}svg.wave .mark{stroke:var(--hot);stroke-width:1.5;stroke-dasharray:4 3}svg.wave .mk{font-size:11px;fill:var(--hot)}
+.kv td:first-child{white-space:nowrap;font-weight:600}
+</style></head><body><main>
+</head><body><main>
+
+<h1>ILA: see the signals inside the running FPGA</h1>
+<p class="mut">Lidar point-cloud processor on the KR260. Lesson plan. We do it together after the power run. Nothing here has been run yet.</p>
+
+<h2>1. What an ILA is</h2>
+<p>An <b>ILA</b> (Integrated Logic Analyzer) is a logic analyzer that Vivado builds <b>into your design</b>. It samples chosen signals ("probes") on every clock, keeps them in BRAM, and sends them to Vivado over JTAG when a trigger condition is true. You see a waveform, as in simulation, but from the real chip at full speed.</p>
+<svg viewBox="0 0 940 250" aria-label="ILA data path">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0L8,4L0,8z" fill="currentColor"/></marker></defs>
+<g fill="var(--card)" stroke="var(--line)" stroke-width="1.4">
+<rect x="20" y="30" width="170" height="70" rx="8"/><rect x="240" y="30" width="150" height="70" rx="8" style="stroke:var(--blu)"/>
+<rect x="430" y="30" width="150" height="70" rx="8" style="stroke:var(--blu)"/><rect x="620" y="30" width="130" height="70" rx="8"/>
+<rect x="620" y="160" width="130" height="60" rx="8"/><rect x="430" y="160" width="150" height="60" rx="8"/><rect x="200" y="160" width="190" height="60" rx="8"/></g>
+<text x="35" y="60" class="b">lidar block</text><text x="35" y="82" class="s">parser, XYZ, streams</text>
+<text x="255" y="60" class="b">trigger compare</text><text x="255" y="82" class="s">probe == value?</text>
+<text x="445" y="60" class="b">sample BRAM</text><text x="445" y="82" class="s">ring, 4096 clocks</text>
+<text x="635" y="60" class="b">debug hub</text><text x="635" y="82" class="s">BSCAN to JTAG</text>
+<text x="635" y="188" class="b">USB JTAG</text><text x="635" y="206" class="s">KR260 micro-USB</text>
+<text x="445" y="188" class="b">hw_server</text><text x="445" y="206" class="s">on the PC / VM</text>
+<text x="215" y="188" class="b">Vivado Hardware Manager</text><text x="215" y="206" class="s">waveform window</text>
+<g stroke="currentColor" stroke-width="1.6" fill="none" style="color:var(--blu)">
+<path class="flow" stroke-dasharray="8 6" d="M190 65 H236" marker-end="url(#a)"/><path class="flow" stroke-dasharray="8 6" d="M390 65 H426" marker-end="url(#a)"/>
+<path class="flow" stroke-dasharray="8 6" d="M580 65 H616" marker-end="url(#a)"/><path class="flow" stroke-dasharray="8 6" d="M685 100 V156" marker-end="url(#a)"/>
+<path class="flow" stroke-dasharray="8 6" d="M620 190 H584" marker-end="url(#a)"/><path class="flow" stroke-dasharray="8 6" d="M430 190 H394" marker-end="url(#a)"/></g>
+<text x="20" y="130" class="s">The probes are wires from your logic into the ILA. The ILA uses your clock: one sample per clock.</text>
+</svg>
+
+<h2>2. Trigger and window</h2>
+<p>The ILA writes samples into a ring buffer all the time. When the trigger is true, it keeps a set number of samples before the trigger, fills the rest, and stops. The <b>trigger position</b> sets how much "before" you see.</p>
+<svg viewBox="0 0 940 150" id="ring" aria-label="Trigger window animation">
+<rect x="20" y="40" width="900" height="44" rx="6" fill="var(--card)" stroke="var(--line)"/>
+<rect id="win" x="20" y="40" width="300" height="44" rx="6" fill="var(--blub)" stroke="var(--blu)"/>
+<line id="trg" x1="0" x2="0" y1="30" y2="94" stroke="var(--hot)" stroke-width="3" opacity="0"/>
+<text x="20" y="24" class="s">time &rarr;   (blue = the samples the ILA holds; red = trigger)</text>
+<text id="rtxt" x="20" y="120">waiting for the trigger...</text>
+</svg>
+
+<h2>3. Three ways to add an ILA</h2>
+<div class="wrap"><table>
+<tr><th>Way</th><th>How</th><th>Good for</th></tr>
+<tr><td>A. System ILA in the block design</td><td>Right-click a bus net (e.g. <code>m_axis</code>) &rarr; <b>Debug</b> &rarr; Run Connection Automation</td><td>AXI and AXI-Stream buses. Vivado decodes the handshakes for you. No RTL change.</td></tr>
+<tr><td>B. mark_debug + Set Up Debug</td><td><code>(* mark_debug = "true" *)</code> on RTL signals &rarr; synthesize &rarr; Open Synthesized Design &rarr; <b>Set Up Debug</b> wizard (or <code>vivado/ila_setup.tcl</code>)</td><td>Signals inside your RTL: FSM state, valid bits, the clock gate. <b>We use this.</b></td></tr>
+<tr><td>C. ILA IP in the RTL</td><td>Generate the ILA IP and instance it in the RTL</td><td>A fixed debug port that stays in the design. More work to change.</td></tr>
+</table></div>
+<div class="note">Our lidar block is a <b>module reference</b>, synthesized out of context. Without <code>mark_debug</code> in the RTL, synthesis renames or removes many internal nets, and the wizard cannot find them. The attribute keeps the net.</div>
+
+<h2>4. Our probe plan (one ILA, on aclk)</h2>
+<div class="wrap"><table>
+<tr><th>Probe</th><th>Bits</th><th>Why</th></tr>
+<tr><td><code>in_tvalid, in_tready, in_tlast</code></td><td>3</td><td>Packets go into the core. tready low = the parser holds the input.</td></tr>
+<tr><td><code>u_parser/state</code></td><td>3</td><td>S_HDR, S_COL, S_PIX, S_FTR, S_DROP, S_MARK. Vivado can show the names.</td></tr>
+<tr><td><code>ev_pkt_ok, ev_crc_err, ev_len_err</code></td><td>3</td><td>One pulse at the end of each packet. Good triggers.</td></tr>
+<tr><td><code>u_xyz/vld</code></td><td>8</td><td>Points in the XYZ pipeline. You see the bubbles that data gating saves.</td></tr>
+<tr><td><code>pt_tvalid, pt_tready, pt_tlast</code></td><td>3</td><td>Records out to the packer. tready low = back-pressure from the DMA.</td></tr>
+<tr><td><code>cfg_enable, cfg_clk_off, core_idle, st_clk_gated, idle_cnt, ce</code></td><td>8</td><td>The clock gate going off and on.</td></tr>
+<tr><td><code>irq</code></td><td>1</td><td>The interrupt line to the ARM.</td></tr>
+</table></div>
+<div class="note"><b>Clock choice:</b> the ILA runs on <code>aclk</code>, the free clock. With LOW_POWER bit 2 the core clock stops. An ILA on the core clock would stop too, and you could not see the moment it stops. An ILA on aclk shows the core signals frozen while the core sleeps.</div>
+
+<h2>5. Steps</h2>
+<h3>Step 0. Make JTAG reach the VM (one time)</h3>
+<ol>
+<li>Connect the KR260 micro-USB (JTAG/UART) to the PC.</li>
+<li>VMware: <b>VM &rarr; Removable Devices</b> &rarr; the Xilinx/FTDI device &rarr; <b>Connect (disconnect from host)</b>.</li>
+<li>Install the cable driver in the VM (one time, needs sudo):<pre>cd ~/Xilinx/2025.2/Vivado/data/xicom/cable_drivers/lin64/install_script/install_drivers
+sudo ./install_drivers</pre>Then unplug and plug the USB again.</li>
+<li>Check: <code>lsusb</code> shows an FTDI device (0403:6011). Today the VM shows none, and no Xilinx udev rule is installed.</li>
+</ol>
+<h3>Step 1. Add mark_debug to the RTL signals in section 4</h3>
+<p>Example: <code>(* mark_debug = "true" *) state_t state;</code>. We do this together; the names must match the RTL.</p>
+<h3>Step 2. Build with the ILA</h3>
+<pre>GUI project FPGA_LIDAR: Refresh the module, Run Synthesis
+Open Synthesized Design, Tcl console:
+    source ~/lidar-fpga/vivado/ila_setup.tcl     (or: Tools &gt; Set Up Debug)
+File &gt; Save Constraints  (new file: debug.xdc)
+Run Implementation, Generate Bitstream   -&gt; lidar_ps_wrapper.bit + .ltx</pre>
+<h3>Step 3. Load it</h3>
+<p>Load the bitstream with <code>xmutil loadapp</code> as for every board run. Do <b>not</b> program over JTAG: the Ubuntu FPGA manager and JTAG programming can disagree (runbook risk). Hardware Manager only <b>reads</b> the ILA.</p>
+<h3>Step 4. Connect</h3>
+<pre>Vivado: Open Hardware Manager &gt; Open Target &gt; Auto Connect
+Select the device xck26 &gt; Specify the Probes file: the .ltx from step 2 &gt; Refresh Device
+-&gt; the hw_ila_1 dashboard opens</pre>
+
+<h2>6. Four exercises</h2>
+<div class="wrap"><table>
+<tr><th>#</th><th>Goal</th><th>Trigger</th><th>Board command</th><th>What you learn</th></tr>
+<tr><td>1</td><td>See one packet go in</td><td><code>state == S_COL</code>, position 100</td><td><code>lidar_app_arm64 --pack lidar_pack.bin --packets 1</code></td><td>Basic trigger, the parser FSM, word counts (12 B column header, 16 B per pixel)</td></tr>
+<tr><td>2</td><td>Back-pressure</td><td><code>pt_tvalid == 1 &amp;&amp; pt_tready == 0</code></td><td>full run</td><td>AND of two probes; why the 64-bit packer throttles the core (3 beats per record)</td></tr>
+<tr><td>3</td><td>The clock gate</td><td><code>st_clk_gated</code> rising edge (R)</td><td><code>--packets 1 --sleep 5</code> (LOW_POWER 7 bitstream)</td><td>Edge trigger; idle_cnt counts to 8, ce falls, the core signals freeze</td></tr>
+<tr><td>4</td><td>Only the points</td><td>storage qualifier: <code>pt_tvalid &amp;&amp; pt_tready</code></td><td>full run</td><td>Storage qualification: 4096 samples hold 4096 records, not 4096 clocks</td></tr>
+</table></div>
+
+<h2>7. Interview points</h2>
+<ul>
+<li>The ILA costs BRAM and adds load to the probed nets. It can change timing. Remove it (or keep a small one) for the final build.</li>
+<li>Probe on a free-running clock when you debug a clock gate or a reset.</li>
+<li><code>mark_debug</code> keeps a net through synthesis. That is also why a design with many debug marks can be bigger.</li>
+<li>On an MPSoC, JTAG debug can hang the processor (cpuidle); plan the debug session.</li>
+<li>Storage qualification multiplies what one BRAM buffer can show.</li>
+<li>Simulation finds logic errors; the ILA finds what simulation does not model: the PS, the DMA, real timing of the software.</li>
+</ul>
+<h2>8. Results on the board (2026-12-13)</h2>
+<p>Build 12 = build 11 + one ILA. 18 probes, 35 bits, 4,096 samples, on the free 100 MHz clock. Every capture below is real data from the KR260, read over JTAG while the app ran. Every app run: 0 mismatches against the C model.</p>
+<div class="wrap"><table class="kv">
+<tr><th>Item</th><th>Result</th></tr>
+<tr><td>Cost of the ILA</td><td>4,035 LUT + 3.5 BRAM36 (ILA), 432 LUT (debug hub): about a third of the lidar logic again</td></tr>
+<tr><td>Timing with the ILA</td><td>WNS +3.795 ns, WHS +0.011 ns, 0 failing endpoints</td></tr>
+<tr><td>mark_debug</td><td>33 of 33 marked nets survived synthesis; the parser state stays 3-bit binary (<code>fsm_encoding = "none"</code>)</td></tr>
+</table></div>
+
+<h3>The real capture in Vivado</h3>
+<p>Hardware Manager on the running board, exercise 3 (trigger: <code>ce</code> falling edge, red marker at sample 2048). The drawn waveforms below come from the same captures, exported as CSV.</p>
+<a href="ila/01_ila_clock_gate_vivado.png" id="ila_vivado_shot"><img src="ila/01_ila_clock_gate_vivado.png" alt="Vivado Hardware Manager waveform window of hw_ila_1 on the KR260, clock-gate capture" style="width:100%;border:1px solid var(--line);border-radius:8px"></a>
+<h3>Exercise 1: one packet goes in</h3>
+<svg viewBox="0 0 900 236" class="wave" role="img" aria-label="Exercise 1: start of one packet (sample number = 10 ns clock)">
+<text x="0" y="16" class="b">Exercise 1: start of one packet (sample number = 10 ns clock)</text>
+<line x1="130.0" y1="24" x2="130.0" y2="214" class="grid"/><text x="132.0" y="228" class="s">288</text>
+<line x1="245.2" y1="24" x2="245.2" y2="214" class="grid"/><text x="247.2" y="228" class="s">293</text>
+<line x1="360.3" y1="24" x2="360.3" y2="214" class="grid"/><text x="362.3" y="228" class="s">298</text>
+<line x1="475.5" y1="24" x2="475.5" y2="214" class="grid"/><text x="477.5" y="228" class="s">303</text>
+<line x1="590.6" y1="24" x2="590.6" y2="214" class="grid"/><text x="592.6" y="228" class="s">308</text>
+<line x1="705.8" y1="24" x2="705.8" y2="214" class="grid"/><text x="707.8" y="228" class="s">313</text>
+<line x1="820.9" y1="24" x2="820.9" y2="214" class="grid"/><text x="822.9" y="228" class="s">318</text>
+<line x1="222.1" y1="22" x2="222.1" y2="214" class="mark"/><text x="225.1" y="20" class="mk">first beat</text>
+<line x1="406.4" y1="22" x2="406.4" y2="214" class="mark"/><text x="409.4" y="20" class="mk">trigger: S_COL</text>
+<line x1="590.6" y1="22" x2="590.6" y2="214" class="mark"/><text x="593.6" y="20" class="mk">XYZ in</text>
+<line x1="774.8" y1="22" x2="774.8" y2="214" class="mark"/><text x="777.8" y="20" class="mk">first point</text>
+<text x="0" y="49.0" class="lab">in_tvalid</text>
+<polyline class="sig" points="130.0,53.0 153.0,53.0 153.0,53.0 176.1,53.0 176.1,53.0 199.1,53.0 199.1,53.0 222.1,53.0 222.1,35.0 222.1,35.0 245.2,35.0 245.2,35.0 268.2,35.0 268.2,35.0 291.2,35.0 291.2,35.0 314.2,35.0 314.2,35.0 337.3,35.0 337.3,35.0 360.3,35.0 360.3,35.0 383.3,35.0 383.3,35.0 406.4,35.0 406.4,35.0 429.4,35.0 429.4,35.0 452.4,35.0 452.4,35.0 475.5,35.0 475.5,35.0 498.5,35.0 498.5,35.0 521.5,35.0 521.5,35.0 544.5,35.0 544.5,35.0 567.6,35.0 567.6,35.0 590.6,35.0 590.6,35.0 613.6,35.0 613.6,35.0 636.7,35.0 636.7,35.0 659.7,35.0 659.7,35.0 682.7,35.0 682.7,35.0 705.8,35.0 705.8,35.0 728.8,35.0 728.8,35.0 751.8,35.0 751.8,35.0 774.8,35.0 774.8,35.0 797.9,35.0 797.9,35.0 820.9,35.0 820.9,35.0 843.9,35.0 843.9,35.0 867.0,35.0 867.0,35.0 890.0,35.0"/>
+<text x="0" y="79.0" class="lab">core_idle</text>
+<polyline class="sig" points="130.0,65.0 153.0,65.0 153.0,65.0 176.1,65.0 176.1,65.0 199.1,65.0 199.1,65.0 222.1,65.0 222.1,65.0 245.2,65.0 245.2,83.0 245.2,83.0 268.2,83.0 268.2,83.0 291.2,83.0 291.2,83.0 314.2,83.0 314.2,83.0 337.3,83.0 337.3,83.0 360.3,83.0 360.3,83.0 383.3,83.0 383.3,83.0 406.4,83.0 406.4,83.0 429.4,83.0 429.4,83.0 452.4,83.0 452.4,83.0 475.5,83.0 475.5,83.0 498.5,83.0 498.5,83.0 521.5,83.0 521.5,83.0 544.5,83.0 544.5,83.0 567.6,83.0 567.6,83.0 590.6,83.0 590.6,83.0 613.6,83.0 613.6,83.0 636.7,83.0 636.7,83.0 659.7,83.0 659.7,83.0 682.7,83.0 682.7,83.0 705.8,83.0 705.8,83.0 728.8,83.0 728.8,83.0 751.8,83.0 751.8,83.0 774.8,83.0 774.8,83.0 797.9,83.0 797.9,83.0 820.9,83.0 820.9,83.0 843.9,83.0 843.9,83.0 867.0,83.0 867.0,83.0 890.0,83.0"/>
+<text x="0" y="109.0" class="lab">parser state</text>
+<path class="bus" d="M134.0,95 L402.4,95 L405.4,104.0 L402.4,113 L134.0,113 L131.0,104.0 Z"/>
+<text x="268.2" y="108.0" class="bt" text-anchor="middle">HDR</text>
+<path class="bus" d="M410.4,95 L471.5,95 L474.5,104.0 L471.5,113 L410.4,113 L407.4,104.0 Z"/>
+<text x="440.9" y="108.0" class="bt" text-anchor="middle">COL</text>
+<path class="bus" d="M479.5,95 L886.0,95 L889.0,104.0 L886.0,113 L479.5,113 L476.5,104.0 Z"/>
+<text x="682.7" y="108.0" class="bt" text-anchor="middle">PIX</text>
+<text x="0" y="139.0" class="lab">XYZ vld[7:0]</text>
+<path class="bus" d="M134.0,125 L586.6,125 L589.6,134.0 L586.6,143 L134.0,143 L131.0,134.0 Z"/>
+<text x="360.3" y="138.0" class="bt" text-anchor="middle">00</text>
+<path class="bus" d="M594.6,125 L609.6,125 L612.6,134.0 L609.6,143 L594.6,143 L591.6,134.0 Z"/>
+<path class="bus" d="M617.6,125 L632.7,125 L635.7,134.0 L632.7,143 L617.6,143 L614.6,134.0 Z"/>
+<path class="bus" d="M640.7,125 L655.7,125 L658.7,134.0 L655.7,143 L640.7,143 L637.7,134.0 Z"/>
+<path class="bus" d="M663.7,125 L678.7,125 L681.7,134.0 L678.7,143 L663.7,143 L660.7,134.0 Z"/>
+<path class="bus" d="M686.7,125 L701.8,125 L704.8,134.0 L701.8,143 L686.7,143 L683.7,134.0 Z"/>
+<path class="bus" d="M709.8,125 L724.8,125 L727.8,134.0 L724.8,143 L709.8,143 L706.8,134.0 Z"/>
+<path class="bus" d="M732.8,125 L747.8,125 L750.8,134.0 L747.8,143 L732.8,143 L729.8,134.0 Z"/>
+<path class="bus" d="M755.8,125 L770.8,125 L773.8,134.0 L770.8,143 L755.8,143 L752.8,134.0 Z"/>
+<path class="bus" d="M778.8,125 L793.9,125 L796.9,134.0 L793.9,143 L778.8,143 L775.8,134.0 Z"/>
+<path class="bus" d="M801.9,125 L816.9,125 L819.9,134.0 L816.9,143 L801.9,143 L798.9,134.0 Z"/>
+<path class="bus" d="M824.9,125 L839.9,125 L842.9,134.0 L839.9,143 L824.9,143 L821.9,134.0 Z"/>
+<path class="bus" d="M847.9,125 L863.0,125 L866.0,134.0 L863.0,143 L847.9,143 L844.9,134.0 Z"/>
+<path class="bus" d="M871.0,125 L886.0,125 L889.0,134.0 L886.0,143 L871.0,143 L868.0,134.0 Z"/>
+<text x="0" y="169.0" class="lab">pt_tvalid</text>
+<polyline class="sig" points="130.0,173.0 153.0,173.0 153.0,173.0 176.1,173.0 176.1,173.0 199.1,173.0 199.1,173.0 222.1,173.0 222.1,173.0 245.2,173.0 245.2,173.0 268.2,173.0 268.2,173.0 291.2,173.0 291.2,173.0 314.2,173.0 314.2,173.0 337.3,173.0 337.3,173.0 360.3,173.0 360.3,173.0 383.3,173.0 383.3,173.0 406.4,173.0 406.4,173.0 429.4,173.0 429.4,173.0 452.4,173.0 452.4,173.0 475.5,173.0 475.5,173.0 498.5,173.0 498.5,173.0 521.5,173.0 521.5,173.0 544.5,173.0 544.5,173.0 567.6,173.0 567.6,173.0 590.6,173.0 590.6,173.0 613.6,173.0 613.6,173.0 636.7,173.0 636.7,173.0 659.7,173.0 659.7,173.0 682.7,173.0 682.7,173.0 705.8,173.0 705.8,173.0 728.8,173.0 728.8,173.0 751.8,173.0 751.8,173.0 774.8,173.0 774.8,155.0 774.8,155.0 797.9,155.0 797.9,155.0 820.9,155.0 820.9,155.0 843.9,155.0 843.9,155.0 867.0,155.0 867.0,155.0 890.0,155.0"/>
+<text x="0" y="199.0" class="lab">pt_tready</text>
+<polyline class="sig" points="130.0,203.0 153.0,203.0 153.0,203.0 176.1,203.0 176.1,203.0 199.1,203.0 199.1,203.0 222.1,203.0 222.1,203.0 245.2,203.0 245.2,203.0 268.2,203.0 268.2,203.0 291.2,203.0 291.2,203.0 314.2,203.0 314.2,203.0 337.3,203.0 337.3,203.0 360.3,203.0 360.3,203.0 383.3,203.0 383.3,203.0 406.4,203.0 406.4,203.0 429.4,203.0 429.4,203.0 452.4,203.0 452.4,203.0 475.5,203.0 475.5,203.0 498.5,203.0 498.5,203.0 521.5,203.0 521.5,203.0 544.5,203.0 544.5,203.0 567.6,203.0 567.6,203.0 590.6,203.0 590.6,203.0 613.6,203.0 613.6,203.0 636.7,203.0 636.7,203.0 659.7,203.0 659.7,203.0 682.7,203.0 682.7,203.0 705.8,203.0 705.8,203.0 728.8,203.0 728.8,203.0 751.8,203.0 751.8,203.0 774.8,203.0 774.8,203.0 797.9,203.0 797.9,203.0 820.9,203.0 820.9,185.0 820.9,185.0 843.9,185.0 843.9,203.0 843.9,203.0 867.0,203.0 867.0,203.0 890.0,203.0"/>
+</svg>
+<ul>
+<li>The first beat arrives at sample 292; <code>core_idle</code> falls one clock later.</li>
+<li>The packet header takes 8 beats (292 to 299, 32 bytes). The trigger fires on <code>S_COL</code> at 300; the column header takes 3 beats (12 bytes); then <code>S_PIX</code>.</li>
+<li>The XYZ pipeline fills one stage per clock (308 to 315). The first point leaves at 316: <b>24 clocks (240 ns) from the first input beat</b>.</li>
+</ul>
+
+<h3>Exercise 2: back-pressure (trigger: pt_tvalid = 1 AND pt_tready = 0)</h3>
+<svg viewBox="0 0 900 206" class="wave" role="img" aria-label="Exercise 2: back-pressure inside a column: pt_tready 0 0 1, in_tready 4 of 6">
+<text x="0" y="16" class="b">Exercise 2: back-pressure inside a column: pt_tready 0 0 1, in_tready 4 of 6</text>
+<line x1="130.0" y1="24" x2="130.0" y2="184" class="grid"/><text x="132.0" y="198" class="s">1000</text>
+<line x1="232.7" y1="24" x2="232.7" y2="184" class="grid"/><text x="234.7" y="198" class="s">1005</text>
+<line x1="335.4" y1="24" x2="335.4" y2="184" class="grid"/><text x="337.4" y="198" class="s">1010</text>
+<line x1="438.1" y1="24" x2="438.1" y2="184" class="grid"/><text x="440.1" y="198" class="s">1015</text>
+<line x1="540.8" y1="24" x2="540.8" y2="184" class="grid"/><text x="542.8" y="198" class="s">1020</text>
+<line x1="643.5" y1="24" x2="643.5" y2="184" class="grid"/><text x="645.5" y="198" class="s">1025</text>
+<line x1="746.2" y1="24" x2="746.2" y2="184" class="grid"/><text x="748.2" y="198" class="s">1030</text>
+<line x1="848.9" y1="24" x2="848.9" y2="184" class="grid"/><text x="850.9" y="198" class="s">1035</text>
+<text x="0" y="49.0" class="lab">in_tvalid</text>
+<polyline class="sig" points="130.0,35.0 150.5,35.0 150.5,35.0 171.1,35.0 171.1,35.0 191.6,35.0 191.6,35.0 212.2,35.0 212.2,35.0 232.7,35.0 232.7,35.0 253.2,35.0 253.2,35.0 273.8,35.0 273.8,35.0 294.3,35.0 294.3,35.0 314.9,35.0 314.9,35.0 335.4,35.0 335.4,35.0 355.9,35.0 355.9,35.0 376.5,35.0 376.5,35.0 397.0,35.0 397.0,35.0 417.6,35.0 417.6,35.0 438.1,35.0 438.1,35.0 458.6,35.0 458.6,35.0 479.2,35.0 479.2,35.0 499.7,35.0 499.7,35.0 520.3,35.0 520.3,35.0 540.8,35.0 540.8,35.0 561.4,35.0 561.4,35.0 581.9,35.0 581.9,35.0 602.4,35.0 602.4,35.0 623.0,35.0 623.0,35.0 643.5,35.0 643.5,35.0 664.1,35.0 664.1,35.0 684.6,35.0 684.6,35.0 705.1,35.0 705.1,35.0 725.7,35.0 725.7,35.0 746.2,35.0 746.2,35.0 766.8,35.0 766.8,35.0 787.3,35.0 787.3,35.0 807.8,35.0 807.8,35.0 828.4,35.0 828.4,35.0 848.9,35.0 848.9,35.0 869.5,35.0 869.5,35.0 890.0,35.0"/>
+<text x="0" y="79.0" class="lab">in_tready</text>
+<polyline class="sig" points="130.0,83.0 150.5,83.0 150.5,83.0 171.1,83.0 171.1,65.0 171.1,65.0 191.6,65.0 191.6,65.0 212.2,65.0 212.2,65.0 232.7,65.0 232.7,65.0 253.2,65.0 253.2,83.0 253.2,83.0 273.8,83.0 273.8,83.0 294.3,83.0 294.3,65.0 294.3,65.0 314.9,65.0 314.9,65.0 335.4,65.0 335.4,65.0 355.9,65.0 355.9,65.0 376.5,65.0 376.5,83.0 376.5,83.0 397.0,83.0 397.0,83.0 417.6,83.0 417.6,65.0 417.6,65.0 438.1,65.0 438.1,65.0 458.6,65.0 458.6,65.0 479.2,65.0 479.2,65.0 499.7,65.0 499.7,83.0 499.7,83.0 520.3,83.0 520.3,83.0 540.8,83.0 540.8,65.0 540.8,65.0 561.4,65.0 561.4,65.0 581.9,65.0 581.9,65.0 602.4,65.0 602.4,65.0 623.0,65.0 623.0,83.0 623.0,83.0 643.5,83.0 643.5,83.0 664.1,83.0 664.1,65.0 664.1,65.0 684.6,65.0 684.6,65.0 705.1,65.0 705.1,65.0 725.7,65.0 725.7,65.0 746.2,65.0 746.2,83.0 746.2,83.0 766.8,83.0 766.8,83.0 787.3,83.0 787.3,65.0 787.3,65.0 807.8,65.0 807.8,65.0 828.4,65.0 828.4,65.0 848.9,65.0 848.9,65.0 869.5,65.0 869.5,65.0 890.0,65.0"/>
+<text x="0" y="109.0" class="lab">parser state</text>
+<path class="bus" d="M134.0,95 L803.8,95 L806.8,104.0 L803.8,113 L134.0,113 L131.0,104.0 Z"/>
+<text x="468.9" y="108.0" class="bt" text-anchor="middle">PIX</text>
+<path class="bus" d="M811.8,95 L865.5,95 L868.5,104.0 L865.5,113 L811.8,113 L808.8,104.0 Z"/>
+<text x="838.6" y="108.0" class="bt" text-anchor="middle">COL</text>
+<path class="bus" d="M873.5,95 L886.0,95 L889.0,104.0 L886.0,113 L873.5,113 L870.5,104.0 Z"/>
+<text x="0" y="139.0" class="lab">pt_tvalid</text>
+<polyline class="sig" points="130.0,125.0 150.5,125.0 150.5,125.0 171.1,125.0 171.1,125.0 191.6,125.0 191.6,125.0 212.2,125.0 212.2,125.0 232.7,125.0 232.7,125.0 253.2,125.0 253.2,125.0 273.8,125.0 273.8,125.0 294.3,125.0 294.3,125.0 314.9,125.0 314.9,125.0 335.4,125.0 335.4,125.0 355.9,125.0 355.9,125.0 376.5,125.0 376.5,125.0 397.0,125.0 397.0,125.0 417.6,125.0 417.6,125.0 438.1,125.0 438.1,125.0 458.6,125.0 458.6,125.0 479.2,125.0 479.2,125.0 499.7,125.0 499.7,125.0 520.3,125.0 520.3,125.0 540.8,125.0 540.8,125.0 561.4,125.0 561.4,125.0 581.9,125.0 581.9,125.0 602.4,125.0 602.4,125.0 623.0,125.0 623.0,125.0 643.5,125.0 643.5,125.0 664.1,125.0 664.1,125.0 684.6,125.0 684.6,125.0 705.1,125.0 705.1,125.0 725.7,125.0 725.7,125.0 746.2,125.0 746.2,125.0 766.8,125.0 766.8,125.0 787.3,125.0 787.3,125.0 807.8,125.0 807.8,125.0 828.4,125.0 828.4,125.0 848.9,125.0 848.9,125.0 869.5,125.0 869.5,125.0 890.0,125.0"/>
+<text x="0" y="169.0" class="lab">pt_tready</text>
+<polyline class="sig" points="130.0,173.0 150.5,173.0 150.5,155.0 150.5,155.0 171.1,155.0 171.1,173.0 171.1,173.0 191.6,173.0 191.6,173.0 212.2,173.0 212.2,155.0 212.2,155.0 232.7,155.0 232.7,173.0 232.7,173.0 253.2,173.0 253.2,173.0 273.8,173.0 273.8,155.0 273.8,155.0 294.3,155.0 294.3,173.0 294.3,173.0 314.9,173.0 314.9,173.0 335.4,173.0 335.4,155.0 335.4,155.0 355.9,155.0 355.9,173.0 355.9,173.0 376.5,173.0 376.5,173.0 397.0,173.0 397.0,155.0 397.0,155.0 417.6,155.0 417.6,173.0 417.6,173.0 438.1,173.0 438.1,173.0 458.6,173.0 458.6,155.0 458.6,155.0 479.2,155.0 479.2,173.0 479.2,173.0 499.7,173.0 499.7,173.0 520.3,173.0 520.3,155.0 520.3,155.0 540.8,155.0 540.8,173.0 540.8,173.0 561.4,173.0 561.4,173.0 581.9,173.0 581.9,155.0 581.9,155.0 602.4,155.0 602.4,173.0 602.4,173.0 623.0,173.0 623.0,173.0 643.5,173.0 643.5,155.0 643.5,155.0 664.1,155.0 664.1,173.0 664.1,173.0 684.6,173.0 684.6,173.0 705.1,173.0 705.1,155.0 705.1,155.0 725.7,155.0 725.7,173.0 725.7,173.0 746.2,173.0 746.2,173.0 766.8,173.0 766.8,155.0 766.8,155.0 787.3,155.0 787.3,173.0 787.3,173.0 807.8,173.0 807.8,173.0 828.4,173.0 828.4,155.0 828.4,155.0 848.9,155.0 848.9,173.0 848.9,173.0 869.5,173.0 869.5,173.0 890.0,173.0"/>
+</svg>
+<ul>
+<li><code>pt_tready</code> is <code>0 0 1</code>: the 192-bit point record leaves as three 64-bit beats, so the output takes one record in 3 clocks.</li>
+<li>One pixel = 4 input beats (16 bytes) and 2 records (dual return) = 6 clocks. So the input runs at 4 of 6 clocks: <code>in_tready</code> = <code>1111 00</code>.</li>
+<li>One column = 768 clocks (sample 300 to 1049 for the first; 768 between the others) = 128 pixels x 6. The core limit is about 8,100 packets/s. The board measured 5,400: the DMA, not the core, is the limit.</li>
+</ul>
+
+<p><b>The same capture in Vivado</b> (trigger at sample 300, zoomed to 278–337): the parser goes HDR (0) → COL (1, three clocks) → PIX (2); the XYZ <code>vld</code> byte fills; at the trigger <code>pt_tvalid</code> rises and stays high, while <code>pt_tready</code> gives a one-clock pulse every 3 clocks. <a href="ila/02_ila_backpressure_full.png">Whole 4,096-sample window</a>: <code>state</code> returns to COL every ~768 samples (one column), <code>vld</code> stays full (ff).</p>
+<a href="ila/03_ila_backpressure_zoom.png"><img src="ila/03_ila_backpressure_zoom.png" alt="Vivado ILA waveform, back-pressure capture zoomed to samples 278 to 337" style="width:100%;border:1px solid var(--line);border-radius:8px"></a>
+<h3>Exercise 3: the clock gate switches off (trigger: ce falling edge, position 2048)</h3>
+<svg viewBox="0 0 900 236" class="wave" role="img" aria-label="Exercise 3: the clock gate switching off">
+<text x="0" y="16" class="b">Exercise 3: the clock gate switching off</text>
+<line x1="130.0" y1="24" x2="130.0" y2="214" class="grid"/><text x="132.0" y="228" class="s">2034</text>
+<line x1="295.2" y1="24" x2="295.2" y2="214" class="grid"/><text x="297.2" y="228" class="s">2039</text>
+<line x1="460.4" y1="24" x2="460.4" y2="214" class="grid"/><text x="462.4" y="228" class="s">2044</text>
+<line x1="625.7" y1="24" x2="625.7" y2="214" class="grid"/><text x="627.7" y="228" class="s">2049</text>
+<line x1="790.9" y1="24" x2="790.9" y2="214" class="grid"/><text x="792.9" y="228" class="s">2054</text>
+<line x1="295.2" y1="22" x2="295.2" y2="214" class="mark"/><text x="298.2" y="20" class="mk">CTRL write</text>
+<line x1="592.6" y1="22" x2="592.6" y2="214" class="mark"/><text x="595.6" y="20" class="mk">trigger: ce falls</text>
+<line x1="625.7" y1="22" x2="625.7" y2="214" class="mark"/><text x="628.7" y="20" class="mk">status</text>
+<text x="0" y="49.0" class="lab">cfg_enable</text>
+<polyline class="sig" points="130.0,35.0 163.0,35.0 163.0,35.0 196.1,35.0 196.1,35.0 229.1,35.0 229.1,35.0 262.2,35.0 262.2,35.0 295.2,35.0 295.2,53.0 295.2,53.0 328.3,53.0 328.3,53.0 361.3,53.0 361.3,53.0 394.3,53.0 394.3,53.0 427.4,53.0 427.4,53.0 460.4,53.0 460.4,53.0 493.5,53.0 493.5,53.0 526.5,53.0 526.5,53.0 559.6,53.0 559.6,53.0 592.6,53.0 592.6,53.0 625.7,53.0 625.7,53.0 658.7,53.0 658.7,53.0 691.7,53.0 691.7,53.0 724.8,53.0 724.8,53.0 757.8,53.0 757.8,53.0 790.9,53.0 790.9,53.0 823.9,53.0 823.9,53.0 857.0,53.0 857.0,53.0 890.0,53.0"/>
+<text x="0" y="79.0" class="lab">cfg_clk_off</text>
+<polyline class="sig" points="130.0,83.0 163.0,83.0 163.0,83.0 196.1,83.0 196.1,83.0 229.1,83.0 229.1,83.0 262.2,83.0 262.2,83.0 295.2,83.0 295.2,65.0 295.2,65.0 328.3,65.0 328.3,65.0 361.3,65.0 361.3,65.0 394.3,65.0 394.3,65.0 427.4,65.0 427.4,65.0 460.4,65.0 460.4,65.0 493.5,65.0 493.5,65.0 526.5,65.0 526.5,65.0 559.6,65.0 559.6,65.0 592.6,65.0 592.6,65.0 625.7,65.0 625.7,65.0 658.7,65.0 658.7,65.0 691.7,65.0 691.7,65.0 724.8,65.0 724.8,65.0 757.8,65.0 757.8,65.0 790.9,65.0 790.9,65.0 823.9,65.0 823.9,65.0 857.0,65.0 857.0,65.0 890.0,65.0"/>
+<text x="0" y="109.0" class="lab">core_idle</text>
+<polyline class="sig" points="130.0,95.0 163.0,95.0 163.0,95.0 196.1,95.0 196.1,95.0 229.1,95.0 229.1,95.0 262.2,95.0 262.2,95.0 295.2,95.0 295.2,95.0 328.3,95.0 328.3,95.0 361.3,95.0 361.3,95.0 394.3,95.0 394.3,95.0 427.4,95.0 427.4,95.0 460.4,95.0 460.4,95.0 493.5,95.0 493.5,95.0 526.5,95.0 526.5,95.0 559.6,95.0 559.6,95.0 592.6,95.0 592.6,95.0 625.7,95.0 625.7,95.0 658.7,95.0 658.7,95.0 691.7,95.0 691.7,95.0 724.8,95.0 724.8,95.0 757.8,95.0 757.8,95.0 790.9,95.0 790.9,95.0 823.9,95.0 823.9,95.0 857.0,95.0 857.0,95.0 890.0,95.0"/>
+<text x="0" y="139.0" class="lab">idle_cnt</text>
+<path class="bus" d="M134.0,125 L324.3,125 L327.3,134.0 L324.3,143 L134.0,143 L131.0,134.0 Z"/>
+<text x="229.1" y="138.0" class="bt" text-anchor="middle">0</text>
+<path class="bus" d="M332.3,125 L357.3,125 L360.3,134.0 L357.3,143 L332.3,143 L329.3,134.0 Z"/>
+<text x="344.8" y="138.0" class="bt" text-anchor="middle">1</text>
+<path class="bus" d="M365.3,125 L390.3,125 L393.3,134.0 L390.3,143 L365.3,143 L362.3,134.0 Z"/>
+<text x="377.8" y="138.0" class="bt" text-anchor="middle">2</text>
+<path class="bus" d="M398.3,125 L423.4,125 L426.4,134.0 L423.4,143 L398.3,143 L395.3,134.0 Z"/>
+<text x="410.9" y="138.0" class="bt" text-anchor="middle">3</text>
+<path class="bus" d="M431.4,125 L456.4,125 L459.4,134.0 L456.4,143 L431.4,143 L428.4,134.0 Z"/>
+<text x="443.9" y="138.0" class="bt" text-anchor="middle">4</text>
+<path class="bus" d="M464.4,125 L489.5,125 L492.5,134.0 L489.5,143 L464.4,143 L461.4,134.0 Z"/>
+<text x="477.0" y="138.0" class="bt" text-anchor="middle">5</text>
+<path class="bus" d="M497.5,125 L522.5,125 L525.5,134.0 L522.5,143 L497.5,143 L494.5,134.0 Z"/>
+<text x="510.0" y="138.0" class="bt" text-anchor="middle">6</text>
+<path class="bus" d="M530.5,125 L555.6,125 L558.6,134.0 L555.6,143 L530.5,143 L527.5,134.0 Z"/>
+<text x="543.0" y="138.0" class="bt" text-anchor="middle">7</text>
+<path class="bus" d="M563.6,125 L886.0,125 L889.0,134.0 L886.0,143 L563.6,143 L560.6,134.0 Z"/>
+<text x="724.8" y="138.0" class="bt" text-anchor="middle">8</text>
+<text x="0" y="169.0" class="lab">BUFGCE ce</text>
+<polyline class="sig" points="130.0,155.0 163.0,155.0 163.0,155.0 196.1,155.0 196.1,155.0 229.1,155.0 229.1,155.0 262.2,155.0 262.2,155.0 295.2,155.0 295.2,155.0 328.3,155.0 328.3,155.0 361.3,155.0 361.3,155.0 394.3,155.0 394.3,155.0 427.4,155.0 427.4,155.0 460.4,155.0 460.4,155.0 493.5,155.0 493.5,155.0 526.5,155.0 526.5,155.0 559.6,155.0 559.6,155.0 592.6,155.0 592.6,173.0 592.6,173.0 625.7,173.0 625.7,173.0 658.7,173.0 658.7,173.0 691.7,173.0 691.7,173.0 724.8,173.0 724.8,173.0 757.8,173.0 757.8,173.0 790.9,173.0 790.9,173.0 823.9,173.0 823.9,173.0 857.0,173.0 857.0,173.0 890.0,173.0"/>
+<text x="0" y="199.0" class="lab">st_clk_gated</text>
+<polyline class="sig" points="130.0,203.0 163.0,203.0 163.0,203.0 196.1,203.0 196.1,203.0 229.1,203.0 229.1,203.0 262.2,203.0 262.2,203.0 295.2,203.0 295.2,203.0 328.3,203.0 328.3,203.0 361.3,203.0 361.3,203.0 394.3,203.0 394.3,203.0 427.4,203.0 427.4,203.0 460.4,203.0 460.4,203.0 493.5,203.0 493.5,203.0 526.5,203.0 526.5,203.0 559.6,203.0 559.6,203.0 592.6,203.0 592.6,203.0 625.7,203.0 625.7,185.0 625.7,185.0 658.7,185.0 658.7,185.0 691.7,185.0 691.7,185.0 724.8,185.0 724.8,185.0 757.8,185.0 757.8,185.0 790.9,185.0 790.9,185.0 823.9,185.0 823.9,185.0 857.0,185.0 857.0,185.0 890.0,185.0"/>
+</svg>
+<ul>
+<li>At 2039 the app writes CTRL: <code>enable</code> = 0, <code>clk_off</code> = 1 in the same clock.</li>
+<li><code>idle_cnt</code> counts 1 to 8: the gate waits 8 clocks of confirmed idle. <code>ce</code> falls at 2048. The status bit follows one clock later (2049); the app reads STATUS = 0x5.</li>
+<li>This is why the ILA is on the free clock: an ILA on the gated clock stops at the moment you want to see.</li>
+</ul>
+
+<h3>Exercise 4: storage qualification (store only when pt_tvalid AND pt_tready)</h3>
+<svg viewBox="0 0 900 176" class="wave" role="img" aria-label="Exercise 4: the last stored samples; every stored sample is one record handshake">
+<text x="0" y="16" class="b">Exercise 4: the last stored samples; every stored sample is one record handshake</text>
+<line x1="130.0" y1="24" x2="130.0" y2="154" class="grid"/><text x="132.0" y="168" class="s">4070</text>
+<line x1="276.2" y1="24" x2="276.2" y2="154" class="grid"/><text x="278.2" y="168" class="s">4075</text>
+<line x1="422.3" y1="24" x2="422.3" y2="154" class="grid"/><text x="424.3" y="168" class="s">4080</text>
+<line x1="568.5" y1="24" x2="568.5" y2="154" class="grid"/><text x="570.5" y="168" class="s">4085</text>
+<line x1="714.6" y1="24" x2="714.6" y2="154" class="grid"/><text x="716.6" y="168" class="s">4090</text>
+<line x1="860.8" y1="24" x2="860.8" y2="154" class="grid"/><text x="862.8" y="168" class="s">4095</text>
+<text x="0" y="49.0" class="lab">in_tlast</text>
+<polyline class="sig" points="130.0,53.0 159.2,53.0 159.2,53.0 188.5,53.0 188.5,53.0 217.7,53.0 217.7,53.0 246.9,53.0 246.9,53.0 276.2,53.0 276.2,53.0 305.4,53.0 305.4,53.0 334.6,53.0 334.6,53.0 363.8,53.0 363.8,53.0 393.1,53.0 393.1,53.0 422.3,53.0 422.3,53.0 451.5,53.0 451.5,53.0 480.8,53.0 480.8,53.0 510.0,53.0 510.0,53.0 539.2,53.0 539.2,53.0 568.5,53.0 568.5,53.0 597.7,53.0 597.7,53.0 626.9,53.0 626.9,35.0 626.9,35.0 656.2,35.0 656.2,53.0 656.2,53.0 685.4,53.0 685.4,53.0 714.6,53.0 714.6,53.0 743.8,53.0 743.8,53.0 773.1,53.0 773.1,53.0 802.3,53.0 802.3,53.0 831.5,53.0 831.5,53.0 860.8,53.0 860.8,53.0 890.0,53.0"/>
+<text x="0" y="79.0" class="lab">parser state</text>
+<path class="bus" d="M134.0,65 L564.5,65 L567.5,74.0 L564.5,83 L134.0,83 L131.0,74.0 Z"/>
+<text x="349.2" y="78.0" class="bt" text-anchor="middle">PIX</text>
+<path class="bus" d="M572.5,65 L652.2,65 L655.2,74.0 L652.2,83 L572.5,83 L569.5,74.0 Z"/>
+<text x="612.3" y="78.0" class="bt" text-anchor="middle">FTR</text>
+<path class="bus" d="M660.2,65 L886.0,65 L889.0,74.0 L886.0,83 L660.2,83 L657.2,74.0 Z"/>
+<text x="773.1" y="78.0" class="bt" text-anchor="middle">HDR</text>
+<text x="0" y="109.0" class="lab">pt_tvalid</text>
+<polyline class="sig" points="130.0,95.0 159.2,95.0 159.2,95.0 188.5,95.0 188.5,95.0 217.7,95.0 217.7,95.0 246.9,95.0 246.9,95.0 276.2,95.0 276.2,95.0 305.4,95.0 305.4,95.0 334.6,95.0 334.6,95.0 363.8,95.0 363.8,95.0 393.1,95.0 393.1,95.0 422.3,95.0 422.3,95.0 451.5,95.0 451.5,95.0 480.8,95.0 480.8,95.0 510.0,95.0 510.0,95.0 539.2,95.0 539.2,95.0 568.5,95.0 568.5,95.0 597.7,95.0 597.7,95.0 626.9,95.0 626.9,95.0 656.2,95.0 656.2,95.0 685.4,95.0 685.4,95.0 714.6,95.0 714.6,95.0 743.8,95.0 743.8,95.0 773.1,95.0 773.1,95.0 802.3,95.0 802.3,95.0 831.5,95.0 831.5,95.0 860.8,95.0 860.8,95.0 890.0,95.0"/>
+<text x="0" y="139.0" class="lab">pt_tready</text>
+<polyline class="sig" points="130.0,125.0 159.2,125.0 159.2,125.0 188.5,125.0 188.5,125.0 217.7,125.0 217.7,125.0 246.9,125.0 246.9,125.0 276.2,125.0 276.2,125.0 305.4,125.0 305.4,125.0 334.6,125.0 334.6,125.0 363.8,125.0 363.8,125.0 393.1,125.0 393.1,125.0 422.3,125.0 422.3,125.0 451.5,125.0 451.5,125.0 480.8,125.0 480.8,125.0 510.0,125.0 510.0,125.0 539.2,125.0 539.2,125.0 568.5,125.0 568.5,125.0 597.7,125.0 597.7,125.0 626.9,125.0 626.9,125.0 656.2,125.0 656.2,125.0 685.4,125.0 685.4,125.0 714.6,125.0 714.6,125.0 743.8,125.0 743.8,125.0 773.1,125.0 773.1,125.0 802.3,125.0 802.3,125.0 831.5,125.0 831.5,125.0 860.8,125.0 860.8,125.0 890.0,125.0"/>
+</svg>
+<ul>
+<li>The same 4,096 samples now hold <b>4,096 records = exactly one packet</b> (128 pixels x 16 columns x 2 returns). The packet end <code>in_tlast</code> is at sample 4087 of the buffer.</li>
+<li>Without the qualifier, 4,096 clocks hold only 1,260 records (exercise 1). Same BRAM, 3.25 times the useful data.</li>
+</ul>
+
+<h3>What went wrong on the way</h3>
+<div class="note"><b>JTAG hung Linux.</b> Twice, the KR260 stopped on the network within a minute of the Hardware Manager connecting. On Zynq UltraScale+, <code>hw_server</code> scans the whole JTAG chain, including the ARM debug port. A core in a deep idle state can lock up on that access. Fix for a debug session: <code>echo 1 | sudo tee /sys/devices/system/cpu/cpu*/cpuidle/state*/disable</code> (or boot with <code>cpuidle.off=1</code>). After that, 4 captures with no problem. On an MPSoC the ILA is <b>not</b> fully non-intrusive: the JTAG chain is shared with the processor.</div>
+<div class="note">Also: the Linux serial driver holds all 4 FTDI channels; channel 0 (JTAG) must be released (udev rule), and channel 1 (console) kept. And a probe compare value needs one character per bit: <code>eq4'bXXXX</code>, not <code>eq4'bX</code>.</div>
+</main>
+<script>
+const win=document.getElementById('win'),trg=document.getElementById('trg'),tx=document.getElementById('rtxt');
+let x=20,ph=0,t=0;
+function step(){
+ t++;
+ if(ph==0){x+=12; if(x>620){x=20;} win.setAttribute('x',x); if(t>40){ph=1;trg.setAttribute('x1',x+100);trg.setAttribute('x2',x+100);trg.setAttribute('opacity',1);tx.textContent='TRIGGER: keep 100 samples before it, fill the rest';}}
+ else if(ph==1){ if(t>70){ph=2;tx.textContent='full: the ILA stops and sends the window to Vivado';} }
+ else if(t>100){ph=0;t=0;trg.setAttribute('opacity',0);tx.textContent='waiting for the trigger...';}
+}
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(step,120);
+</script>
+</body></html>

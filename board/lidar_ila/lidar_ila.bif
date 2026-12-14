@@ -1,0 +1,4 @@
+all:
+{
+  lidar_ila.bit
+}

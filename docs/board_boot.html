@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booting the FPGA: from bitstream to a running design on the KR260</title>
+<style>
+:root{--bg:#ffffff;--ink:#000704;--mut:#616173;--line:#d0d0da;--card:#fff;--hot:#d74323;--hotb:#fbe5df;--cool:#3f7a16;--coolb:#e7f3dc;--blu:#4b2ef8;--blub:#ecebfe;--code:#efeff6;--amb:#a35a00;--ambb:#fff0dc}
+@media(prefers-color-scheme:dark){:root{--bg:#000704;--ink:#ffffff;--mut:#a0a0b0;--line:#2b2b33;--card:#171717;--hot:#ff7a5c;--hotb:#3a1a12;--cool:#8fd35a;--coolb:#18260f;--blu:#8c9bff;--blub:#1c1d3d;--code:#171717;--amb:#ffab2d;--ambb:#2e2210}}
+a{color:var(--blu)}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:27px;margin:0 0 6px}h2{font-size:21px;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 8px}p,li{max-width:72ch}.mut{color:var(--mut)}
+code,pre{font:13.5px/1.45 ui-monospace,Menlo,monospace}code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;border:1px solid var(--line)}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px;margin:10px 0}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.note{border-left:4px solid var(--amb);background:var(--ambb);padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0}
+.ok{border-left-color:var(--cool);background:var(--coolb)}
+svg{width:100%;height:auto;display:block;margin:10px 0}
+svg text{font:13px system-ui,sans-serif;fill:var(--ink)}svg .s{font-size:11px;fill:var(--mut)}svg .b{font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.cols{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}.card h4{margin:0 0 6px;font-size:15px}
+.flow{animation:flow 2.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-28}}
+.blink{animation:blink 1.6s ease-in-out infinite}@keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.flow,.blink,.mv{animation:none}}
+.step{display:none}.step.on{display:block}
+.btns button{font:14px system-ui;padding:6px 12px;margin:0 6px 6px 0;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btns button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.pulse{animation:pulse 1s linear infinite}@keyframes pulse{to{stroke-dashoffset:-20}}
+.stage rect.box{transition:fill .3s,stroke .3s}
+.stage.act rect.box{fill:var(--coolb);stroke:var(--cool);stroke-width:2.4}
+.cmd{position:relative}.cmd button{position:absolute;top:6px;right:6px;font:12px system-ui;padding:3px 8px;border-radius:5px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.where{display:inline-block;font:12px system-ui;padding:1px 7px;border-radius:10px;margin-right:6px}
+.w-bash{background:var(--blub);color:var(--blu)}.w-board{background:var(--coolb);color:var(--cool)}.w-viv{background:var(--ambb);color:var(--amb)}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}summary{cursor:pointer;font-weight:600}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+</style></head><body><main>
+
+<h1>Booting the FPGA: from bitstream to a running design</h1>
+<p class="mut">Lidar point-cloud processor on the AMD Kria KR260 (Ubuntu). Build 09: 100 MHz, PIPE_DSP = 1, OUT_SLICE = 1, WNS +5.582 ns. Related: <a href="optimization/clock_generation.html">clock generation and power</a>, <a href="kr260_board_flow.md">board flow (text)</a>.</p>
+
+<div class="note ok"><b>In one sentence.</b> The board boots Linux first with an <i>empty</i> FPGA. Then Linux loads our design into the FPGA while it runs: <code>xmutil loadapp</code> hands the bitstream to the FPGA manager, which programs the fabric, and applies a device-tree overlay that switches on the 100 MHz fabric clock.</div>
+
+<h2>1. Two stages: the board boots, then the FPGA is loaded</h2>
+<div class="btns" id="sbtn"></div>
+<svg viewBox="0 0 940 330" role="img" aria-label="Boot chain of the KR260 and loading of the PL app">
+<g id="stages"></g>
+<text x="20" y="20" class="b">A. Board boot (every power-on, not our files)</text>
+<text x="20" y="195" class="b">B. Load our design (every time, after Linux is up)</text>
+<text id="scap" x="470" y="318" text-anchor="middle" class="s"></text>
+</svg>
+<script>
+{const A=[
+ [20,35,'BootROM','in the CSU (hard)','The CSU runs its BootROM. It reads the boot mode and starts the boot firmware from the SOM\'s QSPI flash.'],
+ [205,35,'Boot firmware','QSPI: FSBL, PMU, ATF','The first-stage boot loader sets up DDR and the processor; the PMU firmware and Arm Trusted Firmware start. The PL is still empty.'],
+ [390,35,'U-Boot','from QSPI','U-Boot finds the SD card and loads the Linux kernel and the base device tree.'],
+ [575,35,'Ubuntu Linux','from the SD card','Ubuntu starts, with dfx-mgr (the service behind xmutil). The PL is empty, or holds a default app.'],
+ [760,35,'Login','ssh / serial','You log in over Ethernet (ssh) or USB serial. Now the FPGA can be loaded.'],
+ [20,210,'lidar.bit.bin','+ dtbo + shell.json','Our three files are in /lib/firmware/xilinx/lidar/ on the board.'],
+ [205,210,'xmutil loadapp','dfx-mgr','xmutil asks dfx-mgr to load the app called lidar.'],
+ [390,210,'FPGA manager','PCAP in the CSU','The Linux FPGA manager streams lidar.bit.bin through the PCAP port into the configuration memory. The fabric now holds our circuit.'],
+ [575,210,'Overlay','lidar.dtbo','The overlay is applied: clocking0 switches on pl_clk0 at 100 MHz. Without it the fabric clock stays gated.'],
+ [760,210,'Design runs','0xA000_0000','Our registers answer at 0xA000_0000 (ID = 0x4C494441). lidar_app sets the AFI port width, then starts the DMA.']];
+const g=document.getElementById('stages');
+g.innerHTML=A.map((a,i)=>`<g class="stage" id="st${i}"><rect class="box" x="${a[0]}" y="${a[1]}" width="160" height="70" rx="8" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/><text x="${a[0]+80}" y="${a[1]+30}" text-anchor="middle" class="b">${a[2]}</text><text x="${a[0]+80}" y="${a[1]+50}" text-anchor="middle" class="s">${a[3]}</text></g>`).join('')
+ +[0,1,2,3,5,6,7,8].map(i=>`<path class="pulse" stroke-dasharray="6 4" d="M${A[i][0]+160} ${A[i][1]+35}H${A[i+1][0]}" stroke="var(--cool)" stroke-width="2.4" fill="none"/>`).join('')
+ +`<path d="M840 105V150H100V210" stroke="var(--mut)" stroke-width="1.6" fill="none" stroke-dasharray="4 4"/><text x="470" y="145" text-anchor="middle" class="s">after login: copy files, then load</text>`;
+const b=document.getElementById('sbtn');b.innerHTML=A.map((a,i)=>`<button data-i="${i}">${i<5?'A':'B'}${i<5?i+1:i-4}</button>`).join('');
+let k=0,auto=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const show=i=>{A.forEach((_,j)=>document.getElementById('st'+j).classList.toggle('act',j===i));document.getElementById('scap').textContent=A[i][4];b.querySelectorAll('button').forEach((x,j)=>x.classList.toggle('on',j===i));};
+b.querySelectorAll('button').forEach(x=>x.onclick=()=>{auto=false;show(+x.dataset.i)});show(0);
+setInterval(()=>{if(auto){k=(k+1)%A.length;show(k)}},2600);}
+</script>
+
+<h2>2. How the PC reaches the board (checked 2026-12-11)</h2>
+<svg viewBox="0 0 940 200" role="img" aria-label="Network path: VM through VMware NAT and the host Ethernet port to the board">
+<g fill="var(--card)" stroke="var(--line)" stroke-width="1.4">
+<rect x="20" y="50" width="200" height="90" rx="8"/><rect x="290" y="50" width="200" height="90" rx="8"/><rect x="560" y="50" width="160" height="90" rx="8"/><rect x="780" y="50" width="140" height="90" rx="8"/>
+</g>
+<text x="120" y="80" text-anchor="middle" class="b">Ubuntu VM</text><text x="120" y="100" text-anchor="middle" class="s">ens33 192.168.127.128</text><text x="120" y="120" text-anchor="middle" class="s">ssh kr260, scp, Vivado</text>
+<text x="390" y="80" text-anchor="middle" class="b">VMware NAT</text><text x="390" y="100" text-anchor="middle" class="s">passes VM traffic</text><text x="390" y="120" text-anchor="middle" class="s">through the host</text>
+<text x="640" y="80" text-anchor="middle" class="b">Host Ethernet</text><text x="640" y="100" text-anchor="middle" class="s">fixed 192.168.10.1</text><text x="640" y="120" text-anchor="middle" class="s">/24, no gateway</text>
+<text x="850" y="80" text-anchor="middle" class="b">KR260 "kria"</text><text x="850" y="100" text-anchor="middle" class="s">eth1 192.168.10.2</text><text x="850" y="120" text-anchor="middle" class="s">user ubuntu</text>
+<g stroke="var(--cool)" stroke-width="2.6" fill="none"><path class="pulse" stroke-dasharray="6 4" d="M220 95H290M490 95H560M720 95H780"/></g>
+<text x="750" y="160" text-anchor="middle" class="s">direct cable</text>
+<path d="M850 140V185H120V140" stroke="var(--mut)" stroke-dasharray="3 4" fill="none"/>
+<text x="485" y="180" text-anchor="middle" class="s">USB cable (FT4232: JTAG + 4 serial ports): VM gets /dev/ttyUSB0..3, used only for the serial console and JTAG</text>
+</svg>
+<div class="note ok"><b>No password needed.</b> <code>ssh kr260</code> (in <code>~/.ssh/config</code>: ubuntu@192.168.10.2, key <code>~/.ssh/id_ed25519</code>) logs in with the SSH key, and <code>sudo</code> on the board needs no password. The serial console needs the board password; use it only when the network is down. (Kria Ubuntu default: user ubuntu, password ubuntu, changed at first login.)</div>
+<p>The VM has no network adapter of its own on 192.168.10.x. That is fine: the board cable goes into the <b>host</b> computer, whose Ethernet port has the fixed address 192.168.10.1, and VMware NAT carries the VM's traffic there. A USB Ethernet adapter must stay with the host, not with the VM.</p>
+
+<h2>3. The three files, and why each is needed</h2>
+<div class="wrap"><table>
+<tr><th>File</th><th>Made by</th><th>What it does on the board</th></tr>
+<tr><td><code>lidar.bit.bin</code></td><td><code>bootgen -process_bitstream bin</code></td><td>The bitstream without its header, in the form the FPGA manager streams into the PCAP. (The <code>.bit</code> from Vivado has a text header the manager does not read.)</td></tr>
+<tr><td><code>lidar.dtbo</code></td><td><code>dtc</code> from <code>kr260_app.dts.in</code></td><td>Device-tree overlay: names the firmware file and enables <code>pl_clk0</code> at 100 MHz (<code>assigned-clock-rates</code>). It must match the PL0 frequency of the build.</td></tr>
+<tr><td><code>shell.json</code></td><td>typed by hand</td><td>Tells dfx-mgr this is a flat design with one slot (no partial reconfiguration).</td></tr>
+</table></div>
+
+<h2>4. The steps</h2>
+<div class="note"><b>Check the prompt before every command.</b> <code>user@build-pc</code> = the PC (VM): build, <code>apt</code>, <code>scp</code>, Vivado. <code>ubuntu@kria</code> = the board: <code>xmutil</code>, <code>lidar_app_arm64</code>. Go to the board with <code>ssh kr260</code>; come back with <code>exit</code>. The board has no internet, so <code>apt install</code> on the board always fails.</div>
+<p><span class="where w-viv">Vivado</span> GUI &nbsp; <span class="where w-bash">PC</span> Linux terminal on the VM &nbsp; <span class="where w-board">board</span> after <code>ssh kr260</code> or the serial console. Click a step to open it.</p>
+<div id="steps"></div>
+
+<h2>5. If it does not work</h2>
+<div class="wrap"><table>
+<tr><th>Symptom</th><th>Cause</th><th>What to do</th></tr>
+<tr><td>Serial login asks a password you do not know</td><td>it was changed at first login</td><td>Not needed: use <code>ssh kr260</code> (key login). Last resort: re-flash the SD card</td></tr>
+<tr><td>No <code>login:</code> on the serial port</td><td>wrong port of the FT4232 (it has 4)</td><td>Try <code>/dev/ttyUSB1</code>, then <code>ttyUSB2</code>; 115200 baud</td></tr>
+<tr><td><code>ping</code> fails</td><td>cable not in the host port, or the host port has no 192.168.10.1</td><td>Set the host port to 192.168.10.1/24 (no gateway); ping from the host first; then check the board with the serial console</td></tr>
+<tr><td><code>loadapp</code> fails</td><td>missing file or name mismatch</td><td><code>sudo dmesg | tail -30</code>; folder name, <code>firmware-name</code> and <code>APP</code> must all be <code>lidar</code></td></tr>
+<tr><td>Loaded, but every register reads 0</td><td>PS-PL port width (AFI) not set</td><td>Run <code>lidar_app</code> without <code>--no-afi-fix</code></td></tr>
+<tr><td>Loaded, nothing moves</td><td>fabric clock gated</td><td>The overlay was not applied: check <code>clocking0</code> in the dtbo</td></tr>
+<tr><td><code>buffer page not present</code></td><td>old app version: dma-heap buffer, pagemap cannot see it</td><td>Copy the new <code>lidar_app_arm64</code> (default <code>--heap huge</code>)</td></tr>
+<tr><td><code>no hugepage below 4 GiB was found</code></td><td>low RAM full</td><td>Reboot the board, then repeat step 5</td></tr>
+<tr><td>All records MISMATCH, POINTS/GAPS/REORDER differ</td><td>HP0 port width: PS 128 bits, design 64</td><td>App sets AFIFM2 RDCTRL/WRCTRL to 64-bit; check the HP0 lines in its output</td></tr>
+<tr><td>Wrong data after DMA</td><td>cache not in step (HP0 is not coherent)</td><td>The app cleans TX and invalidates RX by address (<code>dc cvac</code>/<code>dc civac</code>); report the first mismatch to Claude</td></tr>
+<tr><td><code>apt install</code>: Temporary failure resolving ports.ubuntu.com</td><td>command typed on the board (prompt <code>ubuntu@kria</code>); the board has no internet</td><td><code>exit</code>, then run it on the PC. Nothing was changed on the board</td></tr>
+<tr><td><code>make</code> not found on the board</td><td>the Kria image has no compiler</td><td>Build on the PC: <code>make cross</code> (step 7)</td></tr>
+</table></div>
+
+<h2>6. Turning the board off, and why it matters</h2>
+<div class="cols">
+<div class="card"><h4>Do</h4><ol><li><code>sudo xmutil unloadapp</code> (optional: leaves the FPGA empty)</li><li><code>sync</code> (writes cached data to the SD card)</li><li><code>sudo shutdown -h now</code></li><li>Wait about 30 s; <code>ping 192.168.10.2</code> no longer answers</li><li>Switch off the 12 V supply</li></ol></div>
+<div class="card"><h4>Do not</h4><p>Pull the power while Linux runs. Ubuntu lives on the SD card; a cut during a write can damage the file system, and the board may then not boot.</p><p class="mut">The FPGA itself needs no shutdown: its configuration is held in SRAM cells and is lost at power-off anyway. That is why every boot starts with an empty PL and step 5 is repeated.</p></div>
+</div>
+
+<h2>6b. What happened on the real board (2026-12-12)</h2>
+<figure><img src="optimization/board_100MHz/04_board_full_run_PASS.png" alt="Board full run: 640 packets, 0 mismatches, RESULT PASS" style="max-width:100%;border:1px solid var(--line);border-radius:8px"><figcaption class="mut">Real KR260, 2026-12-12 00:12: all counters match the C model; RESULT: PASS.</figcaption></figure>
+<div class="cols">
+<div class="card"><h4>Worked</h4><ul>
+<li><code>xmutil loadapp lidar</code>: slot 0, PL clock 99.999999 MHz</li>
+<li>AFI_FS 0xa00 &rarr; 0x800: register reads work</li>
+<li>ID = 0x4C494441 "LIDA", VERSION 0x00010000</li>
+<li>DMA both ways, no DMA error; PKT_OK 1, CRC_ERR 0</li>
+<li>Buffer: hugepage below 4 GiB (0x7bc00000)</li>
+<li><b>Full run: 640 packets, 10 frames of real lidar data, 2,621,440 records, 0 mismatches, every counter = model (POINTS 1,379,722, FRAMES 9): RESULT PASS</b></li>
+<li>5,331 packets/s = 8.3&times; the sensor rate (640 packets/s); limit is the one-packet-per-DMA software loop, not the FPGA</li></ul></div>
+<div class="card"><h4>Problems found, and the fix</h4><ol>
+<li><b>No compiler, no internet on the board</b> &rarr; build on the PC: <code>make cross</code> (static arm64).</li>
+<li><b>0x70000000 is Linux RAM</b> (CMA, STRICT_DEVMEM) &rarr; app allocates its own buffer.</li>
+<li><b>dma-heap: "buffer page not present"</b>: the mapping is VM_PFNMAP, pagemap cannot see it &rarr; 2 MiB hugepage below 4 GiB.</li>
+<li><b>All 4,096 records wrong, counters wrong</b>: HP0 is 64 bits in the design, but the PS side (AFIFM2 RDCTRL/WRCTRL at 0xFD380000) was 128 &rarr; app sets bits [1:0] = 01 before the first DMA. Same class of bug as AFI_FS: xmutil does not run the PL part of psu_init.</li></ol></div>
+</div>
+<div class="note">Interview point: a Kria app loaded with xmutil gets the bitstream and the clock, but not the PS-side port widths from psu_init. Every PS&ndash;PL port whose width is not 128 must be set by software: AFI_FS for M_AXI_HPM0, AFIFM RDCTRL/WRCTRL for each S_AXI_HP port.</div>
+
+<h2>7. The other way: JTAG from Vivado Hardware Manager</h2>
+<div class="cols">
+<div class="card"><h4>xmutil (what we use)</h4><p>Linux loads the FPGA and applies the overlay, so the clock is switched on and Linux knows the design is there. Works over the network. This is how a product loads its FPGA.</p></div>
+<div class="card"><h4>JTAG (Hardware Manager &rarr; Program Device)</h4><p>Programs the fabric behind Linux's back, over the USB cable. Needed for the ILA (on-chip logic analyzer). Risk: Linux did not enable <code>pl_clk0</code>, so the design can be loaded but not clocked. Load the app with xmutil first, then use JTAG only to connect the ILA.</p></div>
+</div>
+
+<h2>8. The interview answer</h2>
+<div class="card"><p>"On the Kria the board boots from the SOM's QSPI boot firmware into Ubuntu on the SD card, with an empty PL. I load the design at run time: bootgen turns the bitstream into a .bit.bin, dtc builds a device-tree overlay that enables the fabric clock at the frequency I closed timing for, and xmutil hands both to dfx-mgr and the FPGA manager, which programs the PL through the PCAP. Then the user-space app maps the registers, sets the PS-PL port width, and drives the DMA. I keep JTAG for the ILA only, because a JTAG load bypasses Linux and leaves the clock gated."</p></div>
+</main>
+<script>
+{const S=[
+ ['1','Make the board files',[['bash','mkdir -p ~/lidar-fpga/FPGA_LIDAR/app/lidar && cd ~/lidar-fpga/FPGA_LIDAR/app/lidar\ncp ../../FPGA_LIDAR.runs/impl_1/lidar_ps_wrapper.bit lidar.bit\nprintf \'all:\\n{\\n  lidar.bit\\n}\\n\' > lidar.bif\n~/Xilinx/2025.2/Vivado/bin/bootgen -arch zynqmp -process_bitstream bin -image lidar.bif -o lidar.bit.bin -w on\nsed \'s/@APP@/lidar/\' ~/lidar-fpga/board/scripts/kr260_app.dts.in > lidar.dts\n~/Xilinx/2025.2/Vivado/bin/dtc -@ -I dts -O dtb -o lidar.dtbo lidar.dts\nprintf \'{\\n    "shell_type" : "XRT_FLAT",\\n    "num_slots": "1"\\n}\\n\' > shell.json\nls -l']],'Check: lidar.bit.bin, lidar.dtbo and shell.json are there.'],
+ ['2','Power on, connect the cable, test the network',[['bash','ping -c 3 192.168.10.2\nssh kr260 hostname']],'Board Ethernet to the host Ethernet port (192.168.10.1). Wait 1 minute after power-on. Check: 3 replies, and hostname prints kria. No password asked (SSH key).'],
+ ['3','Only if the network fails: serial console',[['bash','sudo /usr/bin/python3 -m serial.tools.miniterm /dev/ttyUSB1 115200'],['board','ip -br addr']],'Press Enter until login: appears (exit: Ctrl+]; no output: try /dev/ttyUSB2). Needs the board password. ip -br addr shows the address: it was eth1 192.168.10.2.'],
+ ['4','Copy the files to the board',[['bash','cd ~/lidar-fpga/FPGA_LIDAR/app/lidar\nssh kr260 "mkdir -p /tmp/lidar"\nscp lidar.bit.bin lidar.dtbo shell.json kr260:/tmp/lidar/']],'Check: scp ends without an error.'],
+ ['5','Load the design into the FPGA (ssh kr260 first)',[['board','sudo mkdir -p /lib/firmware/xilinx/lidar\nsudo cp /tmp/lidar/* /lib/firmware/xilinx/lidar/\nsudo xmutil unloadapp\nsudo xmutil loadapp lidar\nsudo xmutil listapps']],'Check: lidar is the active app. The FPGA now holds the design, clocked at 100 MHz.'],
+ ['6','DMA memory: nothing to reserve',[['board','grep -i huge /proc/meminfo']],'lidar_app gets its own buffer: one 2 MiB hugepage below 4 GiB (the AXI DMA has 32-bit addresses). The app sends one packet per DMA, so 1 MiB TX + 1 MiB RX is enough. Tried and rejected: fixed 0x70000000 (Linux RAM, STRICT_DEVMEM blocks /dev/mem) and /dev/dma_heap (pagemap cannot see its address on this kernel).'],
+ ['7','Build the app on the PC, copy it, read the ID register',[['bash','sudo apt install -y g++-aarch64-linux-gnu    # once\ncd ~/lidar-fpga/sw && make cross\ncd ~/lidar-fpga && python3 tools/make_board_pack.py lidar_pack.bin\nssh kr260 "mkdir -p ~/lidar"\nscp sw/lidar_app_arm64 lidar_pack.bin kr260:~/lidar/'],['board','cd ~/lidar\nsudo ./lidar_app_arm64 --pack lidar_pack.bin --packets 1 --dump-regs']],'Run all PC lines on the PC, not on the board (exit first if the prompt says ubuntu@kria). The board has no compiler and no internet, so the PC cross-compiles a static ARM binary (same Ubuntu 24.04). Check: AFI_FS after 0x800; HP0 RDCTRL/WRCTRL -> 64-bit; DMA buffer: 2 MiB hugepage at physical 0x... (below 0x100000000); lidar block: ID=0x4c494441. All zero: AFI not set.'],
+ ['8','Run 10 frames of real lidar data',[['board','sudo ./lidar_app_arm64 --pack lidar_pack.bin --out points.bin']],'Check: the last line is RESULT: PASS. Demos: --drop 50 (lost packets), --inject-fault 5 (parity fault).'],
+ ['9','Measure the power',[['board','sudo xmutil platformstats']],'Note the power idle and during step 8.'],
+ ['10','Turn off the board safely',[['board','sudo xmutil unloadapp\nsync\nsudo shutdown -h now'],['bash','ping -c 3 192.168.10.2']],'Wait about 30 seconds after shutdown. Check: ping gets no replies and the board activity LEDs stop blinking. Only then switch off the 12 V supply (unplug the barrel jack or the power strip). The fan may keep running until power is removed. To restart instead: sudo reboot, then repeat step 5 (the FPGA is empty after every boot).']];
+const W={bash:['PC','w-bash'],board:['board','w-board']};
+const esc=s=>s.replace(/&(?!lt;|gt;)/g,'&amp;').replace(/</g,'&lt;');
+document.getElementById('steps').innerHTML=S.map(([n,t,c,chk])=>`<details${n==='1'?' open':''}><summary>Step ${n}. ${t}</summary>${c.map(([w,code])=>`<p><span class="where ${W[w][1]}">${W[w][0]}</span></p><div class="cmd"><pre>${esc(code)}</pre><button type="button">Copy</button></div>`).join('')}<div class="note ok">${chk}</div></details>`).join('');
+document.querySelectorAll('.cmd button').forEach(bt=>bt.onclick=()=>{const t=bt.previousElementSibling.textContent;navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{bt.textContent='Copied';setTimeout(()=>bt.textContent='Copy',1200)}).catch(()=>{bt.textContent='Select it';});});}
+</script>
+</body></html>

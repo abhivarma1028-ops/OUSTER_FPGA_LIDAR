@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lidar 360° viewer: FPGA output from the KR260</title>
+<meta name="claude:search" content="An interactive 3D point-cloud viewer for one frame of a real lidar street scan. Turn the view 360 degrees with the arrow keys or the mouse, switch between a sensor view and an orbit view, and colour points by range, reflectivity or height. Dark background with rainbow-coloured points and an inset top-view map.">
+<style>
+:root{--bg:#000704;--card:#171717;--line:#2B2B33;--txt:#e7eaf0;--mut:#9aa3b2;--acc:#5C76FF}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,sans-serif}
+header{padding:14px 18px 6px}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0;color:var(--mut)}
+#wrap{position:relative;margin:8px 18px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000}
+#c{display:block;width:100%;height:64vh;cursor:grab}
+#mini{position:absolute;right:10px;top:10px;width:190px;height:190px;border:1px solid var(--line);border-radius:8px;background:#000c}
+#hud{position:absolute;left:10px;top:10px;background:#000a;padding:6px 10px;border-radius:8px;font:13px/1.4 ui-monospace,monospace}
+#comp{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#000a;padding:4px 12px;border-radius:8px;font:13px ui-monospace,monospace}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 18px;align-items:center}
+button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button.on{border-color:var(--acc);color:var(--acc)}button:hover{border-color:var(--acc)}
+.keys{color:var(--mut);font-size:13px}kbd{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 5px;font:12px ui-monospace,monospace;color:var(--txt)}
+#legend{height:10px;width:220px;border-radius:5px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 18px 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.card b{color:var(--txt)}
+.card h4{margin:0 0 4px;font-size:14px}
+</style></head><body>
+<header><h1>Lidar 360° viewer: points computed by the FPGA on the KR260</h1>
+<p>One frame of a real Ouster OS-1-128 drive (frame @FID@, @NPTS@ points). Every point was computed by the FPGA on the board. The same pixels from the Ouster SDK differ by at most @WORST@ mm.</p></header>
+<div class="bar">
+ <button id="mDriver" class="on">Sensor view (turn 360°)</button><button id="mOrbit">Orbit view (from outside)</button>
+ <span style="width:12px"></span>
+ <button id="cRange" class="on">Colour: range</button><button id="cRefl">reflectivity</button><button id="cHeight">height</button>
+ <span style="width:12px"></span><button id="auto">▶ Auto-turn</button><button id="reset">Reset</button>
+</div>
+<div id="wrap"><canvas id="c"></canvas><canvas id="mini" width="380" height="380"></canvas>
+<div id="hud"></div><div id="comp"></div></div>
+<div class="bar"><span class="keys"><kbd>←</kbd><kbd>→</kbd> turn &nbsp; <kbd>↑</kbd><kbd>↓</kbd> look up/down &nbsp; <kbd>+</kbd><kbd>−</kbd> zoom &nbsp; <kbd>Space</kbd> auto-turn &nbsp; <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> colour &nbsp; <kbd>M</kbd> view mode &nbsp; or drag with the mouse</span>
+<span style="flex:1"></span><span class="keys" id="lgtxt"></span><canvas id="legend" width="220" height="10"></canvas></div>
+<div class="cards">
+<div class="card"><h4>Sensor view</h4>The camera sits at the lidar on the car roof, about 2.4 m above the road. Turn with <kbd>←</kbd><kbd>→</kbd> to see the whole 360° ring the sensor scans in 0.1 s. The inset map shows where you look.</div>
+<div class="card"><h4>Where the numbers come from</h4>Packets → FPGA (CRC-64, parser, fixed-point XYZ) → DMA → ARM → points.bin. The board run: 640 packets, 2,621,440 records, 0 mismatches with the C model.</div>
+<div class="card"><h4>The dark gaps</h4>Black areas have no return: sky, glass, very far objects, and the circle below the car, which the lowest beam cannot see.</div>
+</div>
+<script>
+const B64="@DATA@";
+const raw=Uint8Array.from(atob(B64),c=>c.charCodeAt(0)), dv=new DataView(raw.buffer), N=raw.length/8;
+const X=new Float32Array(N),Y=new Float32Array(N),Z=new Float32Array(N),R=new Uint8Array(N),RG=new Float32Array(N);
+for(let i=0;i<N;i++){X[i]=dv.getInt16(i*8,true)/100;Y[i]=dv.getInt16(i*8+2,true)/100;Z[i]=dv.getInt16(i*8+4,true)/100;R[i]=raw[i*8+6];RG[i]=Math.hypot(X[i],Y[i],Z[i]);}
+function turbo(t){t=Math.min(1,Math.max(0,t));
+ const r=34.61+t*(1172.33-t*(10793.56-t*(33300.12-t*(38394.49-t*14825.05))));
+ const g=23.31+t*(557.33+t*(1225.33-t*(3574.96-t*(1073.77+t*707.56))));
+ const b=27.2+t*(3211.1-t*(15327.97-t*(27814-t*(22569.18-t*6838.66))));
+ return [r,g,b].map(v=>Math.max(0,Math.min(255,v|0)));}
+const LUT=[];for(let i=0;i<256;i++)LUT.push(turbo(i/255));
+const modes={range:[i=>RG[i]/40,"range 0 → 40 m"],refl:[i=>R[i]/60,"reflectivity 0 → 60"],height:[i=>(Z[i]+2.5)/8,"height −2.5 → +5.5 m"]};
+let col=new Uint32Array(N);
+function setColour(m){const f=modes[m][0];for(let i=0;i<N;i++){const c=LUT[Math.max(0,Math.min(255,(f(i)*255)|0))];col[i]=(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];}
+ document.getElementById("lgtxt").textContent=modes[m][1];const lg=document.getElementById("legend").getContext("2d");
+ for(let x=0;x<220;x++){const c=LUT[(x/219*255)|0];lg.fillStyle=`rgb(${c})`;lg.fillRect(x,0,1,10);}
+ for(const k of["Range","Refl","Height"])document.getElementById("c"+k).classList.toggle("on",k.toLowerCase()===m);drawMiniBase();draw();}
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");let W,H,img,zb,px;
+function resize(){const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);W=cv.width=Math.round(r.width*d);H=cv.height=Math.round(r.height*d);
+ img=ctx.createImageData(W,H);px=new Uint32Array(img.data.buffer);zb=new Float32Array(W*H);draw();}
+let S={mode:"driver",yaw:0,pitch:-2,fov:90,dist:45};const deg=Math.PI/180;
+function draw(){if(!px)return;px.fill(0xff000000);zb.fill(1e9);
+ const cy=Math.cos(S.yaw*deg),sy=Math.sin(S.yaw*deg),cp=Math.cos(S.pitch*deg),sp=Math.sin(S.pitch*deg);
+ const fx=cp*cy,fy=cp*sy,fz=sp, rx=sy,ry=-cy, ux=-sp*cy,uy=-sp*sy,uz=cp;
+ let ox=0,oy=0,oz=0,fov=S.fov;
+ if(S.mode==="orbit"){ox=-S.dist*fx;oy=-S.dist*fy;oz=-S.dist*fz;fov=60;}
+ const F=(W/2)/Math.tan(fov*deg/2),hw=W/2,hh=H/2,near=S.mode==="driver"?0.3:0.5;
+ for(let i=0;i<N;i++){const dx=X[i]-ox,dy=Y[i]-oy,dz=Z[i]-oz;const zc=dx*fx+dy*fy+dz*fz;if(zc<near)continue;
+  const sx=(hw+(dx*rx+dy*ry)/zc*F)|0,syy=(hh-(dx*ux+dy*uy+dz*uz)/zc*F)|0;
+  const s=zc<8?3:zc<25?2:1;
+  for(let a=0;a<s;a++){const yy=syy+a;if(yy<0||yy>=H)continue;for(let b=0;b<s;b++){const xx=sx+b;if(xx<0||xx>=W)continue;const k=yy*W+xx;if(zc<zb[k]){zb[k]=zc;px[k]=col[i];}}}}
+ ctx.putImageData(img,0,0);hud();drawMini();}
+const dirs=["front","front-left","left","rear-left","rear","rear-right","right","front-right"];
+function hud(){const y=((S.yaw%360)+360)%360;document.getElementById("hud").innerHTML=
+ `${S.mode==="driver"?"Sensor view":"Orbit view"}<br>heading ${y.toFixed(0)}° (${dirs[Math.round(y/45)%8]})<br>pitch ${S.pitch.toFixed(0)}° · ${S.mode==="driver"?"FOV "+S.fov+"°":"distance "+S.dist+" m"}`;
+ let s="";for(let a=90;a>=-90;a-=15){const h=((y+a)%360+360)%360;s+=(h%90===0?["FRONT","LEFT","BACK","RIGHT"][h/90]:"·")+" ";}
+ document.getElementById("comp").textContent="◀ "+s+"▶";}
+const mini=document.getElementById("mini"),mc=mini.getContext("2d");let base=null;
+function drawMiniBase(){const off=document.createElement("canvas");off.width=off.height=380;const o=off.getContext("2d"),id=o.createImageData(380,380),p=new Uint32Array(id.data.buffer);p.fill(0xff000000);
+ for(let i=0;i<N;i++){const u=(190-Y[i]*3)|0,v=(190-X[i]*3)|0;if(u>=0&&u<380&&v>=0&&v<380)p[v*380+u]=col[i];}o.putImageData(id,0,0);base=off;}
+function drawMini(){if(!base)return;mc.drawImage(base,0,0);const a=-S.yaw*deg-Math.PI/2,h=(S.mode==="driver"?S.fov:60)*deg/2;
+ let cx=190,cy=190;if(S.mode==="orbit"){const cp=Math.cos(S.pitch*deg);cx=190+Math.sin(S.yaw*deg)*S.dist*cp*3;cy=190+Math.cos(S.yaw*deg)*S.dist*cp*3;}
+ mc.fillStyle="#4cc2ff33";mc.strokeStyle="#5C76FF";mc.lineWidth=2;mc.beginPath();mc.moveTo(cx,cy);mc.arc(cx,cy,170,a-h,a+h);mc.closePath();mc.fill();mc.stroke();
+ mc.fillStyle="#fff";mc.beginPath();mc.arc(190,190,5,0,7);mc.fill();mc.font="20px system-ui";mc.fillText("car",198,186);}
+let auto=false,last=0;function loop(t){if(auto){S.yaw+=(t-last)*0.03;draw();}last=t;requestAnimationFrame(loop);}requestAnimationFrame(loop);
+function setMode(m){S.mode=m;S.pitch=m==="driver"?-2:-35;document.getElementById("mDriver").classList.toggle("on",m==="driver");document.getElementById("mOrbit").classList.toggle("on",m==="orbit");draw();}
+addEventListener("keydown",e=>{const k=e.key;let used=true;
+ if(k==="ArrowLeft")S.yaw+=5;else if(k==="ArrowRight")S.yaw-=5;else if(k==="ArrowUp")S.pitch=Math.min(85,S.pitch+3);else if(k==="ArrowDown")S.pitch=Math.max(-85,S.pitch-3);
+ else if(k==="+"||k==="=")S.mode==="driver"?S.fov=Math.max(30,S.fov-10):S.dist=Math.max(10,S.dist-5);
+ else if(k==="-"||k==="_")S.mode==="driver"?S.fov=Math.min(140,S.fov+10):S.dist=Math.min(150,S.dist+5);
+ else if(k===" "){auto=!auto;document.getElementById("auto").classList.toggle("on",auto);}
+ else if(k==="1")setColour("range");else if(k==="2")setColour("refl");else if(k==="3")setColour("height");
+ else if(k==="m"||k==="M")setMode(S.mode==="driver"?"orbit":"driver");else used=false;
+ if(used){e.preventDefault();draw();}});
+let drag=null;cv.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing";});
+cv.addEventListener("pointermove",e=>{if(!drag)return;S.yaw+=(e.clientX-drag[0])*0.25;S.pitch=Math.max(-85,Math.min(85,S.pitch+(e.clientY-drag[1])*0.2));drag=[e.clientX,e.clientY];draw();});
+cv.addEventListener("pointerup",()=>{drag=null;cv.style.cursor="grab";});
+cv.addEventListener("wheel",e=>{e.preventDefault();const d=Math.sign(e.deltaY);S.mode==="driver"?S.fov=Math.max(30,Math.min(140,S.fov+d*10)):S.dist=Math.max(10,Math.min(150,S.dist+d*5));draw();},{passive:false});
+document.getElementById("mDriver").onclick=()=>setMode("driver");document.getElementById("mOrbit").onclick=()=>setMode("orbit");
+document.getElementById("cRange").onclick=()=>setColour("range");document.getElementById("cRefl").onclick=()=>setColour("refl");document.getElementById("cHeight").onclick=()=>setColour("height");
+document.getElementById("auto").onclick=()=>{auto=!auto;document.getElementById("auto").classList.toggle("on",auto);};
+document.getElementById("reset").onclick=()=>{S={mode:S.mode,yaw:0,pitch:S.mode==="driver"?-2:-35,fov:90,dist:45};draw();};
+addEventListener("resize",resize);setColour("range");resize();
+</script></body></html>
