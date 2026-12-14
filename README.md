@@ -1,5 +1,7 @@
 # Lidar point-cloud processor on the AMD Kria KR260
 
+**Author:** Abhishek Varma
+
 ## Introduction
 
 A lidar sensor turns a laser beam around 10 times each second. It measures the distance to everything around it. The Ouster OS-1-128 has 128 laser beams. It sends its measurements as UDP packets, 640 packets each second. A packet does not contain 3D points. It contains raw distances, one for each beam and each angle. A computer must turn each distance into a point (X, Y, Z) before it can use the data for mapping, safety zones or object detection.
