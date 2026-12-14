@@ -32,3 +32,8 @@ FPGA_LIDAR/
 # Large sensor recordings (see data/README.md)
 data/urban_drive/
 data/workshop/
+
+# SAIF activity files and logs (rebuilt by vivado/saif/run_saif_sims.sh)
+*.saif
+vivado/saif/v100/
+uvm/vec/urban64/

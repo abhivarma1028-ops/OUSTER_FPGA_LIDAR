@@ -1,10 +1,10 @@
 `timescale 1ns/1ps
-module tb_top;
+module tb_top #(parameter real HALF_NS = 2.5);   // 2.5 = 200 MHz (default), 5.0 = 100 MHz (board clock, SAIF runs)
     import uvm_pkg::*;
     import lidar_uvm_pkg::*;
 
     logic clk = 1'b0, por_n = 1'b0;
-    always #2.5 clk = ~clk;                 // 200 MHz
+    always #(HALF_NS) clk = ~clk;
     initial begin repeat (8) @(posedge clk); por_n <= 1'b1; end
     wire rst_n = por_n & ~c_if.rst_req;     // power-on reset or a reset from the test
 

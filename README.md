@@ -10,7 +10,7 @@ This project does that work in hardware. An FPGA on the AMD Kria KR260 board rec
 
 The design is SystemVerilog RTL. A bit-exact C model, cocotb tests and a UVM environment verify it. It ran on a real KR260 with a real Ouster recording: **2.6 million point records, 0 mismatches**. The points agree with the official Ouster SDK to within **0.05 mm**.
 
-**Presentation (36 slides):** [Check the full project presentation](https://claude.ai/artifact/2e2K9ziPH4W5RWkyX6QJgk). Use the arrow keys to change slides. Click a picture to see it full size.
+**Presentation (37 slides):** [Check the full project presentation](https://claude.ai/artifact/2e2K9ziPH4W5RWkyX6QJgk). Use the arrow keys to change slides. Click a picture to see it full size.
 
 ### The input: one Ouster packet
 
@@ -47,7 +47,8 @@ UDP payload ─► AXI DMA (MM2S) ─► packet parser ─► XYZ engine ─► 
 | Timing, lidar block alone | 250 MHz: 42 of 42 floorplan × strategy runs met (best +0.641 ns). 300 MHz: 7 of 7 met without a floorplan |
 | Verification | cocotb 9 + 9 tests; UVM 74 of 74 runs, 3.7 M beats compared, 372 of 372 coverage bins, 13 assertions; SV waveform testbench with 23 assertions |
 | Bug found by verification | The UVM reset test found that the parser accepted input during reset. Fixed |
-| Power | Clock gate on the board: −19 mW. Lower ARM clock (266 MHz): −558 mW (−13.7 %) at the full real-time rate |
+| Power, real traffic in simulation (SAIF) | One full frame (64 real packets at 640 packets/s) in QuestaSim → SAIF → Vivado: lidar core 13 mW → **8 mW (−38 %)** with the low-power RTL |
+| Power, board | Clock gate on the board: −19 mW. Lower ARM clock (266 MHz): −558 mW (−13.7 %) at the full real-time rate |
 | On-chip debug | ILA build captured on the board (back-pressure, clock gate) |
 
 ## Layout

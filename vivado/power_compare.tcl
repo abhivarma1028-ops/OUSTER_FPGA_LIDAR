@@ -3,7 +3,7 @@
 # each low-power version, with the power report of each block.
 #
 # Run in a TERMINAL (non-project; it refuses to run inside an open project):
-#   cd ~/lidar-fpga/vivado
+#   cd ~/Projects/lidar-fpga/vivado
 #   systemd-run --user --scope -p MemoryHigh=12G -p MemoryMax=14G \
 #     vivado -mode batch -source power_compare.tcl -log power_compare.log -journal power_compare.jou
 #   optional: -tclargs CLK_NS=10.0 PIPE_DSP=1 OUT_SLICE=1 ONLY=lp0,lp7_popt SAIF=/path/core.saif
@@ -30,7 +30,7 @@ if {![catch {current_project} _p] && $_p ne "" && [file exists [file join [get_p
     error "power_compare.tcl is non-project. Run it in a terminal, not inside the open project $_p."
 }
 
-array set A {CLK_NS 10.0 PIPE_DSP 1 OUT_SLICE 1 ONLY all SAIF "" JOBS 4}
+array set A {CLK_NS 10.0 PIPE_DSP 1 OUT_SLICE 1 ONLY all SAIF "" SAIF_STRIP tb_top JOBS 4}
 foreach a $argv { if {[regexp {^(\w+)=(.*)$} $a -> k v]} { set A($k) $v } }
 
 set PART xck26-sfvc784-2LV-c
@@ -149,8 +149,8 @@ foreach {row lp popt} $ROWS {
 
     # ---- scenario "run": data flows ----
     if {$A(SAIF) ne ""} {
-        # CHECK: strip path must match the simulation hierarchy above lidar_axi_top
-        read_saif -strip_path tb_top/dut $A(SAIF)
+        # SAIF from uvm/ (tb_top/dut = lidar_core); instance renamed dut -> u_core in the SAIF, so strip tb_top
+        read_saif -strip_path $A(SAIF_STRIP) $A(SAIF)
     }
     set r [reports $dir run]
     puts $csv "$row,$lp,$popt,run,[join $r ,],$tail"

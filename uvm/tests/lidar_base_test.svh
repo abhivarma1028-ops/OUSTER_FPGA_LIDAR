@@ -22,6 +22,7 @@ class lidar_base_test extends uvm_test;
         void'($value$plusargs("COLSHIFT=%d", cfg.col_shift));
         void'($value$plusargs("READY=%d", cfg.ready_pct));
         void'($value$plusargs("GAP=%d", cfg.gap_pct));
+        void'($value$plusargs("PKT_PERIOD=%d", cfg.pkt_period));
         void'($value$plusargs("WD=%d", cfg.wd_timeout));
         if ($test$plusargs("PPC") || $test$plusargs("RAND_TABLES")) cfg.rand_tables = 1;
         cfg.words_per_pixel = (cfg.profile == 0) ? 4 : (cfg.profile == 1) ? 3 : 1;
