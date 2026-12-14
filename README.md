@@ -10,7 +10,7 @@ The design is SystemVerilog RTL. A bit-exact C model, cocotb tests and a UVM env
 
 ### The input: one Ouster packet
 
-![One Ouster OS-1-128 packet: header, 16 columns and footer; each column has 128 pixels; each pixel is 4 words](docs/img/ouster_packet.svg)
+![One Ouster OS-1-128 packet: header, 16 columns and footer; each column has 128 pixels; each pixel is 4 words](img/ouster_packet.svg)
 
 The FPGA reads this packet 32 bits at a time: 8,256 words for each packet.
 
@@ -18,11 +18,9 @@ The FPGA reads this packet 32 bits at a time: 8,256 words for each packet.
 
 | Demo 1: 360° viewer (real street drive) | Demo 2: workshop zone monitor |
 |---|---|
-| [![Point cloud computed by the FPGA on the KR260](docs/img/fpga_point_cloud.png)](https://claude.ai/artifact/7FSz8TWNvLMmjG5TfzpzvD) | [![Workshop scan with 3D safety zones](docs/img/workshop_zones.png)](https://claude.ai/artifact/TJZMv1SFCyLdgAmdHdxmRM) |
+| [![Point cloud computed by the FPGA on the KR260](img/fpga_point_cloud.png)](https://claude.ai/artifact/7FSz8TWNvLMmjG5TfzpzvD) | [![Workshop scan with 3D safety zones](img/workshop_zones.png)](https://claude.ai/artifact/TJZMv1SFCyLdgAmdHdxmRM) |
 | One frame of the Ouster "Urban Drive" recording: 123,345 points from the board. Turn the view 360° with the arrow keys. | A laser scan of a workshop, made into Ouster packets, with a person who walks in. A zone turns red when the person enters it. |
 | **[Check live: Demo 1](https://claude.ai/artifact/7FSz8TWNvLMmjG5TfzpzvD)** | **[Check live: Demo 2](https://claude.ai/artifact/TJZMv1SFCyLdgAmdHdxmRM)** |
-
-The live demos are also in this repository: open `docs/board_view/index.html` or `docs/workshop_view/index.html` in a browser.
 
 ### How the data flows
 
@@ -48,8 +46,6 @@ UDP payload ─► AXI DMA (MM2S) ─► packet parser ─► XYZ engine ─► 
 | Power | Clock gate on the board: −19 mW. Lower ARM clock (266 MHz): −558 mW (−13.7 %) at the full real-time rate |
 | On-chip debug | ILA build captured on the board (back-pressure, clock gate) |
 
-Every build and measurement, with the failures, is in [`docs/results_log.md`](docs/results_log.md).
-
 ## Layout
 
 | Path | Content |
@@ -64,7 +60,6 @@ Every build and measurement, with the failures, is in [`docs/results_log.md`](do
 | `tools/` | Python: pcap reader and tables (`lidar.py`), SDK check, precision sweep, test vectors, board pack, point-cloud viewers, ILA waveforms. `tools/board/`: power sweep scripts |
 | `vivado/` | Block design, out-of-context timing, strategy and floorplan sweeps, power, ILA scripts. See `vivado/README.md` |
 | `board/` | Device-tree overlays and scripts to package and load the bitstream with `xmutil` |
-| `docs/` | Results log, board flow, and HTML pages on DRC, register slice, clocks, low power and ILA (`docs/optimization/`). 3D viewers: `docs/board_view/`, `docs/workshop_view/` |
 | `data/` | Small SDK test recordings. See `data/README.md` for the large recording |
 
 ## Run
@@ -85,7 +80,7 @@ make -C uvm run TEST=error_test VEC=crc SEED=3
 python3 tools/check_vs_sdk.py <pcap> <json>   # C model against the Ouster SDK (pip install ouster-sdk)
 ```
 
-3. Build for the board: follow [`docs/kr260_board_flow.md`](docs/kr260_board_flow.md). Set `XILINX_VIVADO` before you use the scripts. The scripts expect the repository at `~/lidar-fpga`. If you use a different location, change `LIDAR_DIR`.
+3. Build for the board: use the scripts in `vivado/` (see `vivado/README.md`) and `board/scripts/`. Set `XILINX_VIVADO` before you use the scripts. The scripts expect the repository at `~/lidar-fpga`. If you use a different location, change `LIDAR_DIR`.
 
 ## Data and licences
 

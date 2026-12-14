@@ -1,9 +1,0 @@
-power sensor: ina260_u14 (/sys/class/hwmon/hwmon2); mode grid; app options --precompute; pack lidar_pack.bin
-config         CPU_MHz cores off            max_hw/s max_wall/s  target rt_wall/s  idle_W    rt_W  pkt/J  pass governor    
-baseline          1333     4 none             5185.3     2844.4     640     640.6   3.495   4.029    159   yes userspace   
-cpu1333_c4        1333     4 none             5182.8     2844.4     640     640.6   3.540   4.122    155   yes userspace   
-cpu444_c4          444     4 none             3896.4     1406.6     640     640.6   3.381   3.692    174   yes userspace   
-cpu666_c4          666     4 none             4494.1     1882.4     640     640.5   3.441   3.827    167   yes userspace   
-cpu333_c4          333     4 none             3344.6     1101.5     640     640.6   3.341   3.623    177   yes userspace   
-cpu266_c4          266     4 none             2933.6      909.1     640     640.0   3.298   3.518    182   yes userspace   
-C-model check: sum of record mismatches over all runs = 0
