@@ -1,7 +1,30 @@
 # Lidar point-cloud processor on the AMD Kria KR260
 
-The FPGA receives Ouster OS-1-128 lidar UDP packets and sends 3D points (X, Y, Z) to the ARM through DMA.
-The design is SystemVerilog RTL on the KR260 (Zynq UltraScale+ xck26). It was verified in simulation and then run on the board with real sensor data.
+## Introduction
+
+A lidar sensor turns a laser beam around 10 times each second. It measures the distance to everything around it. The Ouster OS-1-128 has 128 laser beams. It sends its measurements as UDP packets, 640 packets each second. A packet does not contain 3D points. It contains raw distances, one for each beam and each angle. A computer must turn each distance into a point (X, Y, Z) before it can use the data for mapping, safety zones or object detection.
+
+This project does that work in hardware. An FPGA on the AMD Kria KR260 board receives the raw Ouster packets. It checks each packet (CRC-64, length, lost packets). It calculates X, Y and Z for every pixel in fixed point. It counts the points in 8 safety zones. Then it sends the points to the ARM processor through DMA.
+
+The design is SystemVerilog RTL. A bit-exact C model, cocotb tests and a UVM environment verify it. It ran on a real KR260 with a real Ouster recording: **2.6 million point records, 0 mismatches**. The points agree with the official Ouster SDK to within **0.05 mm**.
+
+### The input: one Ouster packet
+
+![One Ouster OS-1-128 packet: header, 16 columns and footer; each column has 128 pixels; each pixel is 4 words](docs/img/ouster_packet.svg)
+
+The FPGA reads this packet 32 bits at a time: 8,256 words for each packet.
+
+### The output: the point cloud that the FPGA made
+
+| Demo 1: 360° viewer (real street drive) | Demo 2: workshop zone monitor |
+|---|---|
+| [![Point cloud computed by the FPGA on the KR260](docs/img/fpga_point_cloud.png)](https://claude.ai/artifact/7FSz8TWNvLMmjG5TfzpzvD) | [![Workshop scan with 3D safety zones](docs/img/workshop_zones.png)](https://claude.ai/artifact/TJZMv1SFCyLdgAmdHdxmRM) |
+| One frame of the Ouster "Urban Drive" recording: 123,345 points from the board. Turn the view 360° with the arrow keys. | A laser scan of a workshop, made into Ouster packets, with a person who walks in. A zone turns red when the person enters it. |
+| **[Check live: Demo 1](https://claude.ai/artifact/7FSz8TWNvLMmjG5TfzpzvD)** | **[Check live: Demo 2](https://claude.ai/artifact/TJZMv1SFCyLdgAmdHdxmRM)** |
+
+The live demos are also in this repository: open `docs/board_view/index.html` or `docs/workshop_view/index.html` in a browser.
+
+### How the data flows
 
 ```
 UDP payload ─► AXI DMA (MM2S) ─► packet parser ─► XYZ engine ─► zone monitor ─► packer ─► AXI DMA (S2MM) ─► DDR ─► ARM app
