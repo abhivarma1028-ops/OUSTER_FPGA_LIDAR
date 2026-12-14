@@ -31,7 +31,7 @@ The FPGA reads this packet 32 bits at a time: 8,256 words for each packet.
 ```
 UDP payload ─► AXI DMA (MM2S) ─► packet parser ─► XYZ engine ─► zone monitor ─► packer ─► AXI DMA (S2MM) ─► DDR ─► ARM app
                                   CRC-64, length   fixed point    8 boxes, alarm   192 → 64 bit
-                                  sequence check   6-stage DSP
+                                  sequence check   8-stage DSP
                   AXI4-Lite registers: configuration, beam tables, 14 counters, interrupts
 ```
 
