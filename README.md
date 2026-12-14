@@ -8,6 +8,8 @@ This project does that work in hardware. An FPGA on the AMD Kria KR260 board rec
 
 The design is SystemVerilog RTL. A bit-exact C model, cocotb tests and a UVM environment verify it. It ran on a real KR260 with a real Ouster recording: **2.6 million point records, 0 mismatches**. The points agree with the official Ouster SDK to within **0.05 mm**.
 
+**Presentation (36 slides):** [Check the full project presentation](https://claude.ai/artifact/2e2K9ziPH4W5RWkyX6QJgk). Use the arrow keys to change slides. Click a picture to see it full size.
+
 ### The input: one Ouster packet
 
 ![One Ouster OS-1-128 packet: header, 16 columns and footer; each column has 128 pixels; each pixel is 4 words](img/ouster_packet.svg)
